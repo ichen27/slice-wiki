@@ -1,11 +1,42 @@
 // How a screen asks the app's server code, and how words not yet saved are kept in this
 // browser. Tested in tests/api.test.mjs.
+import { demoAsk } from "./demo.js";
+
+// While the demo is on, every question goes to parts/demo.js and none to the server. It stays on
+// in this tab until it is left, so a reload in the demo stays in the demo.
+const DEMO = "wiki:demo";
+const session = () => {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+let demo = (() => {
+  try {
+    return session()?.getItem(DEMO) === "1";
+  } catch {
+    return false;
+  }
+})();
+export const inDemo = () => demo;
+/** Turns the demo on or off. Use switchWiki in store.js, which also forgets the other wiki. */
+export function setDemo(on) {
+  demo = on;
+  try {
+    if (on) session()?.setItem(DEMO, "1");
+    else session()?.removeItem(DEMO);
+  } catch {
+    // Storage switched off: the demo lasts until the page is loaded again.
+  }
+}
 
 /**
  * Asks the app's own server. Resolves with the answer; rejects with an Error whose message is a
  * sentence to show the person and whose `status` is the answer's status, or 0 when no answer came.
  */
 export async function ask(method, path, body) {
+  if (demo) return demoAsk(method, path);
   let response;
   try {
     response = await fetch(path, {
@@ -54,6 +85,8 @@ const store = () => {
 
 /** Keeps what is being written under a name, such as a page's ID. */
 export function keepUnsaved(name, words) {
+  // Nothing written in the demo can be saved, so nothing of it is kept either.
+  if (demo) return;
   try {
     store()?.setItem(KEY + name, JSON.stringify({ ...words, at: Date.now() }));
   } catch {

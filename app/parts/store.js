@@ -8,12 +8,13 @@
 //
 // The parts that work things out are plain functions in parts/derive.js.
 import { useSyncExternalStore } from "react";
-import { ask } from "./api.js";
+import { ask, forgetPages, inDemo, setDemo } from "./api.js";
 import { derive, findPages, opened, tagTree, tree } from "./derive.js";
 
 export { derive, findPages, tagTree, tree };
 
-const KEY = "wiki:workspace";
+// The demo keeps how its workspace is left apart, so its tabs never open in the real wiki.
+const key = () => (inDemo() ? "wiki:workspace:demo" : "wiki:workspace");
 const START = {
   theme: "light",
   left: { open: true, pane: "files", width: 264 },
@@ -45,7 +46,7 @@ const START = {
 
 function kept() {
   try {
-    const found = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? "null");
+    const found = JSON.parse(globalThis.localStorage?.getItem(key()) ?? "null");
     if (!found || typeof found !== "object") return START;
     return {
       ...START,
@@ -71,6 +72,8 @@ let state = {
   words: "",
   // Which box is open over the workspace: "switch", "commands", or one a screen asked for.
   box: null,
+  // Whether this is the made-up wiki of the demo.
+  demo: inDemo(),
 };
 const heard = new Set();
 const tell = () => heard.forEach((one) => one());
@@ -95,7 +98,7 @@ export function prefer(patch) {
   const prefs = { ...state.prefs, ...(typeof patch === "function" ? patch(state.prefs) : patch) };
   set({ prefs });
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(prefs));
+    globalThis.localStorage?.setItem(key(), JSON.stringify(prefs));
   } catch {
     // Storage full or switched off: the workspace still works, and forgets when closed.
   }
@@ -109,12 +112,16 @@ export const openBox = (box) => set({ box });
 // ---- the index ----
 
 let asking = null;
+// Goes up each time the workspace switches between the wiki and the demo, so an answer from the
+// one that arrives after the switch is not shown in the other.
+let turn = 0;
 /** Reads the index from the server. Asked again while one is on its way, it waits for that one. */
 export function loadIndex() {
+  const mine = turn;
   asking ??= ask("GET", "/api/index")
     .then(
-      (index) => set({ index, wiki: derive(index), failed: "" }),
-      (failed) => set({ failed: failed.message }),
+      (index) => mine === turn && set({ index, wiki: derive(index), failed: "" }),
+      (failed) => mine === turn && set({ failed: failed.message }),
     )
     .finally(() => {
       asking = null;
@@ -123,11 +130,34 @@ export function loadIndex() {
 }
 
 export async function setMark(page, on) {
+  const mine = turn;
   const { marks } = await ask("POST", "/api/marks", { page, on });
-  if (state.index) {
+  if (state.index && mine === turn) {
     const index = { ...state.index, marks };
     set({ index, wiki: derive(index) });
   }
+}
+
+/**
+ * Opens the demo's made-up wiki in place of the real one, or the real one again. The workspace
+ * starts afresh, keeping only the look; the demo always starts with no tabs.
+ */
+export function switchWiki(on) {
+  const theme = state.prefs.theme;
+  setDemo(on);
+  if (on) {
+    try {
+      globalThis.localStorage?.removeItem(key());
+    } catch {
+      // Nothing was kept.
+    }
+  }
+  forgetPages();
+  turn += 1;
+  asking = null;
+  state = { prefs: { ...kept(), theme }, index: null, wiki: null, failed: "", note: null, words: "", box: null, demo: on };
+  tell();
+  return loadIndex();
 }
 
 // ---- tabs ----
