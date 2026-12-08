@@ -77,6 +77,7 @@ This parses every script, runs the tests (the Markdown reader, the server's rule
 | `app/screens/` | One file per address; each shows the same workspace |
 | `app/app.json`, `guide.md`, `icon.svg`, `app.css` | The app's name, its section and AI tools; the members' guide; the icon; the look |
 | `scripts/` | Local preview, checks against Slice OS's limits, bundling, publishing, screenshots |
+| `skills/wiki-drive-refresh/` | A Slice OS skill: instructions a member's AI follows to bring wiki pages up to date from a shared Google Drive |
 | `vendor/slice-server/` | A copy of Slice OS's server kit, for running `server.ts` locally ([notice](THIRD-PARTY-NOTICES.md)) |
 | `tests/`, `tests/browser/` | `node --test` files and the Playwright tests |
 | `docs/design.md` | The design and the decisions behind it |
@@ -95,6 +96,46 @@ node scripts/slice.mjs publish             # live for everyone the app is shared
 ```
 
 The connection is kept under `~/.config/slice-wiki/`, readable only by you, never in this repository.
+
+## Keeping pages in step with a shared drive
+
+A wiki that copies facts from documents goes stale. This repository carries a Slice OS skill, [`skills/wiki-drive-refresh`](skills/wiki-drive-refresh/SKILL.md), that tells a member's AI how to bring pages up to date without overwriting anyone's edits. A skill is text an AI reads; nothing in it runs.
+
+A page written from drive documents carries three things:
+
+```
+---
+drive-checked: 2026-12-08
+drive-rev: 3
+---
+The page's words.
+
+## Sources
+
+- [Name of the document](https://docs.google.com/document/d/ID)
+```
+
+- `drive-checked` is the date the page was last compared with its documents.
+- `drive-rev` is the version the page had when that comparison was saved.
+- **Sources** links each document the page was written from.
+
+Whichever side changed more recently wins, and when both changed a person decides:
+
+| A source document changed since `drive-checked` | The page's version is above `drive-rev` | What the AI does |
+| --- | --- | --- |
+| Yes | No | Brings the page up to date from the documents |
+| No | Yes | Leaves the page and reports the document as behind |
+| Yes | Yes | Saves nothing; shows a person both and asks |
+| No | No | Nothing |
+
+The AI needs its own way to read the drive (a Google Drive tool or a signed-in browser) as well as its connection to Slice OS. Publish the skill with:
+
+```sh
+node scripts/publish-skill.mjs wiki-drive-refresh --create --preview   # once: reserves the ID, stores a preview
+node scripts/publish-skill.mjs wiki-drive-refresh --preview            # later versions
+```
+
+A person makes a preview live, shares the skill, and adds it to their own AI, on the skill's page at Slice OS.
 
 ## Contributing and reporting problems
 
