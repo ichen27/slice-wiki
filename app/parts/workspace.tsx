@@ -16,7 +16,7 @@ import { Bar, NewNote, Note } from "./note.tsx";
 import { Boxes } from "./palette.tsx";
 import type { Choice } from "./palette.tsx";
 import { RightPane, backlinksLine } from "./side.tsx";
-import { closeTab, here, loadIndex, nameTab, openBox, prefer, setNote, setWords, useWiki, visit, wikiNow } from "./store.js";
+import { closeTab, here, loadIndex, nameTab, openBox, prefer, setNote, setWords, switchWiki, useWiki, visit, wikiNow } from "./store.js";
 import { changedLine, dayName, graphAddress, newAddress, pageAddress, plural } from "./wiki.js";
 
 const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
@@ -34,7 +34,7 @@ function tabName(address: string) {
   const at = placeOf(address);
   if (at.path === "/page") return at.p.replace(/-/g, " ") || "Page";
   if (at.path === "/branch") return at.b || "Branch";
-  return ({ "/": "Wiki", "/graph": "Graph", "/new": "New page", "/search": "Wiki", "/mine": "My branch" } as Record<string, string>)[at.path] ?? "Wiki";
+  return ({ "/": "Wiki", "/graph": "Graph", "/new": "New page", "/search": "Wiki", "/mine": "My branch", "/demo": "Demo" } as Record<string, string>)[at.path] ?? "Wiki";
 }
 
 function useNarrow() {
@@ -89,7 +89,7 @@ function Rows({ pages }: { pages: any[] }) {
 
 /** What an empty tab shows: ways to start, and what changed lately. */
 function Home({ does }: { does: Record<string, () => void> }) {
-  const { index } = useWiki();
+  const { index, demo: inDemo } = useWiki();
   const [front, setFront] = useState<any>(null);
   const [said, setSaid] = useState("");
   useEffect(() => {
@@ -135,6 +135,11 @@ function Home({ does }: { does: Record<string, () => void> }) {
                 <Icon name="graph" size={16} /> Open the graph <kbd>{MOD}G</kbd>
               </button>
             </li>
+            <li>
+              <button type="button" onClick={() => open("/demo")}>
+                <Icon name="star" size={16} /> {inDemo ? "What to try in the demo" : "See a demo wiki"}
+              </button>
+            </li>
           </ul>
           {front?.drafts.length > 0 && (
             <>
@@ -154,6 +159,77 @@ function Home({ does }: { does: Record<string, () => void> }) {
               <Rows pages={front.posts} />
             </>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The demo's own page, at /demo: what the made-up wiki is, what to try in it, and the way in or out. */
+function DemoView() {
+  const { demo } = useWiki();
+  useEffect(() => nameTab(here(), "Demo"), []);
+  const start = () => {
+    switchWiki(true);
+    open("/");
+  };
+  const leave = () => {
+    switchWiki(false);
+    open("/");
+  };
+  return (
+    <div className="wk-view">
+      <Bar crumbs={<span className="wk-crumb wk-crumb-here">Demo</span>} />
+      <div className="wk-scroll">
+        <div className="wk-note wk-home">
+          <h1 className="wk-title">Demo: a made-up firm's wiki</h1>
+          <p className="wk-byline">Everyone and everything in it is made up. You can read all of it, and nothing you do there is saved.</p>
+          <div className="wk-demo-start">
+            {demo ? (
+              <>
+                <Button onClick={() => open("/")}>Back to the demo wiki</Button>
+                <Button kind="secondary" onClick={leave}>
+                  Leave the demo
+                </Button>
+              </>
+            ) : (
+              <Button onClick={start}>Open the demo wiki</Button>
+            )}
+          </div>
+          <h2 className="wk-h3">What you are looking at</h2>
+          <p>
+            Slice's wiki as it might look a few weeks into a semester. There are two shared branches that everyone writes in, <strong>Recruiting</strong> and{" "}
+            <strong>Client playbooks</strong>, and the own branches of three members, where only their owner posts.
+          </p>
+          <p>
+            You see it as Priya Nair, a made-up member: her two bookmarks, and a draft only she can see. Maya Chen runs the wiki, so she could lock <strong>Decision night</strong>{" "}
+            and nobody else can change it.
+          </p>
+          <h2 className="wk-h3">Try this</h2>
+          <ol className="wk-demo-steps">
+            <li>On the front page, see what changed lately and the newest posts from people's own branches.</li>
+            <li>
+              Open <strong>Recruiting timeline</strong>. Rest the pointer on a link to see the start of the page it leads to.
+            </li>
+            <li>
+              In the right pane, see the pages that link to it, then choose <strong>Local graph</strong>.
+            </li>
+            <li>
+              Open <strong>Scoring rubric</strong>. In the right pane, under <strong>Unlinked mentions</strong>, choose to look: Decision night names it without linking
+              to it, and <strong>Link</strong> would make it a link.
+            </li>
+            <li>
+              Open <strong>Case interviews</strong>: the rubric is shown inside it, and it has a footnote and a to-do list. Its <strong>⋯</strong> menu has its{" "}
+              <strong>History</strong>: three versions by three people.
+            </li>
+            <li>
+              Open the <strong>graph</strong> ({MOD}G): every page as a dot, coloured by branch. <strong>Handoff checklist</strong> is faint, because nobody has written it yet.
+            </li>
+            <li>
+              In the left pane's <strong>Search</strong>, look for <code>tag:clients</code>, or open <strong>Tags</strong>.
+            </li>
+            <li>Write a page or change one: the editor works, and saving says that the demo keeps nothing.</li>
+          </ol>
         </div>
       </div>
     </div>
@@ -230,7 +306,7 @@ function Help({ onClose }: { onClose: () => void }) {
 
 export function Workspace() {
   const address = useAddress();
-  const { prefs, index, wiki, failed, note } = useWiki();
+  const { prefs, index, wiki, failed, note, demo } = useWiki();
   const at = useMemo(() => placeOf(address), [address]);
   const narrow = useNarrow();
   // On a phone the panes slide over the page, one at a time, and close when a page is chosen.
@@ -374,7 +450,8 @@ export function Workspace() {
   const where = hereBranch ? { branch: hereBranch, slug: page?.slug ?? "", folder: page?.folder ?? "" } : null;
   const writing = at.path === "/page" || at.path === "/new";
   return (
-    <div className={narrow ? "wk-app wk-narrow" : "wk-app"}>
+    // Switching to or from the demo starts every view afresh, so nothing of one wiki shows in the other.
+    <div key={demo ? "demo" : "wiki"} className={narrow ? "wk-app wk-narrow" : "wk-app"}>
       <nav className="wk-ribbon" aria-label="Wiki">
         <IconButton icon="left" label="Files, search, tags and bookmarks" on={leftOpen} onClick={() => pane("left")} />
         <IconButton icon="switch" label={`Find or write a page (${MOD}O)`} onClick={does.find} />
@@ -392,6 +469,26 @@ export function Workspace() {
       {leftOpen && <LeftPane here={where} />}
       {leftOpen && !narrow && <Resizer side="left" />}
       <div className="wk-main">
+        {demo && (
+          <div className="wk-demo" role="status">
+            <span>
+              <strong>Demo wiki.</strong> Everyone and everything here is made up, and nothing you do is saved.
+            </span>
+            <button type="button" className="wk-demo-link" onClick={() => open("/demo")}>
+              What to try
+            </button>
+            <button
+              type="button"
+              className="wk-demo-link"
+              onClick={() => {
+                switchWiki(false);
+                open("/");
+              }}
+            >
+              Leave the demo
+            </button>
+          </div>
+        )}
         <div className="wk-tabs" role="tablist" aria-label="Open pages">
           {prefs.tabs.map((tab: any, number: number) => (
             <div key={number} className={number === prefs.at ? "wk-tab wk-tab-on" : "wk-tab"}>
@@ -416,6 +513,8 @@ export function Workspace() {
             <BranchView key="mine" slug="mine" />
           ) : at.path === "/graph" ? (
             <GraphView />
+          ) : at.path === "/demo" ? (
+            <DemoView />
           ) : (
             <Home does={does} />
           )}

@@ -1537,3 +1537,38 @@ kbd {
     transform: translateY(-4px);
   }
 }
+
+/* The demo: a strip above the tabs while the made-up wiki is open, and its own page. */
+.wk-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--wk-line);
+  background: var(--wk-accent-soft);
+  color: var(--wk-text);
+  font-size: 13px;
+}
+.wk-demo-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wk-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.wk-demo-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+.wk-demo-steps {
+  padding-left: 22px;
+}
+.wk-demo-steps li + li {
+  margin-top: 6px;
+}

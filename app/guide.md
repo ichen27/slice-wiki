@@ -2,6 +2,10 @@
 
 The wiki is Slice's knowledge base: how we recruit, how we run a client project, what worked last semester. Pages are written in Markdown and read formatted. Anyone can write a page and anyone can improve one. If you have used Obsidian, it will feel familiar.
 
+## See the demo
+
+**See a demo wiki** on the front page opens a made-up firm's wiki in place of the real one: two shared branches, three members' own branches, and pages with links, tags, callouts, a table, a footnote and a history. You see it as a made-up member. Everything works for reading, and you can try writing, but nothing is saved. A strip across the top says the demo is on; choose **Leave the demo** to go back to the real wiki.
+
 ## Find your way around
 
 - **Down the left edge** are buttons for the things you do most: show or hide the files, find a page, the graph, a new page, today's note, a random page, every command, the dark look, and help.
