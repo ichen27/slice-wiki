@@ -1,0 +1,17 @@
+# Built for publishing.
+dist/
+node_modules/
+# Slice OS's kit, fetched for the local preview.
+.kit/
+# The local preview's database.
+.local/
+.DS_Store
+*.log
+# Passes and local settings never belong in the repository.
+.env
+.env.*
+connection*.json
+
+# Left by the browser tests
+test-results/
+playwright-report/
