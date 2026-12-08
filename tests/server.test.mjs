@@ -534,6 +534,10 @@ test("a renamed page is still found by its old name, and by its aliases", async 
   assert.equal((await read(ana, "recruiting", "case-interviews")).page.slug, "case-round");
   assert.deepEqual((await read(ana, "recruiting", "case-round")).linksHere.map((one) => one.slug), ["timeline"]);
   assert.deepEqual(await ana("GET", "/api/read/recruiting/cases"), refused(404, NO_PAGE));
+  // Someone's draft that claims the same old name does not stand in anyone else's way.
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Private", body: "---\naliases: [Case interviews]\n---", draft: true });
+  assert.equal((await read(ben, "recruiting", "case-interviews")).page.slug, "case-round");
+  assert.equal((await read(ana, "recruiting", "case-interviews")).page.slug, "case-round");
   // A new page may take the old name, and then the name is that page's.
   const taken = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Case interviews", body: "A new page." })).body.page;
   assert.equal((await read(ana, "recruiting", "case-interviews")).page.id, taken.id);

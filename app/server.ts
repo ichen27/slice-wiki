@@ -35,8 +35,9 @@ const MOST_ALIASES = 10;
 const MOST_FOLDER = 120;
 const MOST_MARKS = 200;
 /** How much of the wiki one browser is sent at once, for its file list, switcher and graph. */
-const MOST_INDEX = 4000;
-const MOST_INDEX_ROWS = 20_000;
+// The index answers within Slice OS's 50 ms: 1,500 pages took about 25 ms here, database included.
+const MOST_INDEX = 2000;
+const MOST_INDEX_ROWS = 10_000;
 /** A tool's answer is at most 64 KB at Slice OS, so a long page is read in parts this big. */
 const PART_CHARACTERS = 30_000;
 const PART_BYTES = 45_000;
@@ -279,8 +280,13 @@ async function pageAt(db: any, me: Me, branch: unknown, slug: unknown) {
   const other =
     (!row || row.archived) && typeof within === "string" && typeof slug === "string"
       ? await db
-          .prepare(`SELECT ${PAGE}, p.body FROM names n JOIN branches nb ON nb.id = n.branch_id JOIN pages p ON p.id = n.page_id JOIN branches b ON b.id = p.branch_id WHERE nb.slug = ? AND n.slug = ? ORDER BY p.changed_at DESC LIMIT 1`)
-          .bind(within, slug)
+          // Only among pages this person can read, so that someone else's draft with the same
+          // alias never stands in the way. A name the page had before comes ahead of an alias.
+          .prepare(
+            `SELECT ${PAGE}, p.body FROM names n JOIN branches nb ON nb.id = n.branch_id JOIN pages p ON p.id = n.page_id JOIN branches b ON b.id = p.branch_id
+            WHERE nb.slug = ? AND n.slug = ? AND ${LISTED} ORDER BY (n.kind = 'was') DESC, p.changed_at DESC LIMIT 1`,
+          )
+          .bind(within, slug, me.id)
           .first()
       : null;
   // A page that does not exist and a draft that is someone else's look the same from here on.
