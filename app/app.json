@@ -178,7 +178,7 @@
     },
     {
       "name": "write_page",
-      "description": "Write a page of Slice's wiki in Markdown, as the member. To add a new page, give branch, title and text. To change a page, give branch, page, the whole new text, and rev from read_page; if someone changed the page since, the save is refused and you should read it again. The save is marked as made through an AI. Only write what the member asked for. In a shared branch everyone sees a posted page at once, so set draft to true unless the member asked to post it. Link to other pages with [[Page name]], and tag a page with #name in its text. Giving an existing page a new title gives it a new name; links to the old name still lead to it. Up to 50,000 characters.",
+      "description": "Write a page of Slice's wiki in Markdown, as the member. New page: give branch, title and text. Changing one: give branch, page, the whole new text, and rev from read_page; if someone changed it since, the save is refused, so read it again. Marked as made through an AI. Write only what the member asked for. In a shared branch a posted page is seen by everyone at once, so set draft to true unless asked to post. Link with [[Page name]], tag with #name. A new title gives a new name; old links still lead to the page. Up to 50,000 characters.",
       "readOnly": false,
       "input": {
         "type": "object",

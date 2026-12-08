@@ -136,3 +136,13 @@ test("app.json may list what the app counts and its tools", () => {
   const files = [about({ events: [{ name: "joined", label: "Joined" }], tools: [] }), ...good().slice(1)];
   assert.deepEqual(findProblems(files), []);
 });
+
+test("a tool says what it does in up to 600 characters, and an app has at most 12 tools", () => {
+  const tool = (name, description) => ({ name, description, readOnly: true });
+  const check = (tools) => findProblems([about({ tools }), ...good().slice(1)]).join("\n");
+  assert.equal(check([tool("fine", "a".repeat(600))]), "");
+  // Slice OS refused a publish over this: "say what it does in up to 600 characters".
+  assert.match(check([tool("long", "a".repeat(601))]), /Tool "long": say what it does in up to 600 characters/);
+  assert.match(check([tool("empty", " ")]), /Tool "empty"/);
+  assert.match(check(Array.from({ length: 13 }, (_, at) => tool(`t${at}`, "Does a thing."))), /at most 12 tools/);
+});

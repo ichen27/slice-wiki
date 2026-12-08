@@ -21,6 +21,9 @@ export const MAX_BUNDLE_BYTES = 1024 * 1024;
 export const MAX_GUIDE = 20_000;
 const MAX_ICON_BYTES = 32 * 1024;
 const MOST_SECTIONS = 5;
+// Slice OS's limits on the tools an app offers a member's AI.
+const MOST_TOOLS = 12;
+const MOST_TOOL_WORDS = 600;
 
 /** Where React and the kit are answered, at every app's own address. */
 export const KIT = "/__slice/kit/1";
@@ -192,6 +195,12 @@ function readAbout(files, screens) {
       if (section.icon !== undefined && !ICONS.includes(section.icon))
         problems.push(`app.json: "${section.icon}" is not one of the kit's icons.`);
     }
+  const tools = about.tools ?? [];
+  if (!Array.isArray(tools) || tools.length > MOST_TOOLS) problems.push(`app.json: "tools" lists at most ${MOST_TOOLS} tools.`);
+  else
+    for (const tool of tools)
+      if (typeof tool?.description !== "string" || tool.description.trim() === "" || tool.description.length > MOST_TOOL_WORDS)
+        problems.push(`app.json, "tools": Tool "${tool?.name}": say what it does in up to ${MOST_TOOL_WORDS} characters, for the AI that will call it.`);
   return { about, problems };
 }
 
