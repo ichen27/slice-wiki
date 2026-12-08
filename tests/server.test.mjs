@@ -2,6 +2,9 @@
 // The server code runs as scripts/local-slice.mjs describes: built as Slice OS builds it, with a
 // SQLite database in memory, one per test.
 import assert from "node:assert/strict";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { aliasesIn, properties, slugify, tagsIn, target } from "../app/parts/wiki.js";
 import { asMember, loadServer, localDatabase } from "../scripts/local-slice.mjs";
@@ -667,4 +670,28 @@ test("a member's AI sees a page's links and tags, and files a page in a folder",
   assert.equal((await ben.tool("write_page", { branch: "recruiting", page: "offers", text: "y", rev: 1, folder: "Guides/Hiring" })).body.saved.folder, "Guides/Hiring");
   assert.equal((await read(ana, "recruiting", "offers")).page.folder, "Guides/Hiring");
   assert.deepEqual(await ben.tool("write_page", { branch: "recruiting", title: "Bad", text: "", folder: "a/b/c/d/e" }), refused(400, BAD_FOLDER));
+});
+
+// The pages table as the first version made it, before pages had folders.
+const OLD_PAGES =
+  "CREATE TABLE pages (id TEXT PRIMARY KEY, branch_id TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, state TEXT NOT NULL, rev INTEGER NOT NULL, locked INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, made_by TEXT NOT NULL, made_by_name TEXT NOT NULL, made_at TEXT NOT NULL, changed_by TEXT NOT NULL, changed_by_name TEXT NOT NULL, changed_at TEXT NOT NULL, changed_ai INTEGER NOT NULL DEFAULT 0, posted_at TEXT, save TEXT NOT NULL, UNIQUE (branch_id, slug))";
+
+test("two first requests at once both add the folder column to an older database without failing", async () => {
+  const { db, ana, ben } = start();
+  await db.prepare(OLD_PAGES).run();
+  const answers = await Promise.all([ana("GET", "/api/home"), ben("GET", "/api/home"), ana("GET", "/api/index")]);
+  assert.deepEqual(answers.map((answer) => answer.status), [200, 200, 200]);
+  const { page } = (await ana("POST", "/api/pages", { branch: "mine", title: "Notes", body: "", folder: "Plans" })).body;
+  assert.equal(page.folder, "Plans");
+
+  // Two copies of the code running at once each hold their own handle on the same database.
+  const file = join(await mkdtemp(join(tmpdir(), "slice-wiki-race-")), "wiki.db");
+  const first = localDatabase(file);
+  await first.prepare(OLD_PAGES).run();
+  const second = localDatabase(file);
+  const both = await Promise.all([
+    asMember(server, first, { id: "m-ana", name: "Ana" })("GET", "/api/home"),
+    asMember(server, second, { id: "m-ben", name: "Ben" })("GET", "/api/home"),
+  ]);
+  assert.deepEqual(both.map((answer) => answer.status), [200, 200]);
 });
