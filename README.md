@@ -28,7 +28,7 @@ The members' guide is [app/guide.md](app/guide.md). The design, with the rules f
 
 ## Status and limits
 
-Version 2, the workspace, built December 7, 2026. See [Published](AGENTS.md#published) for what is live at Slice OS and what has been checked there.
+Version 2, the workspace, built December 7, 2026, and live at Slice OS (not yet shared). See [Published](AGENTS.md#published) for what is live at Slice OS and what has been checked there.
 
 - **Not in Obsidian's sense:** there is no live preview (the formatted page and the Markdown are two views, switched with `Ctrl/⌘ E`, or side by side), no split panes (tabs instead), no Canvas, Bases, Slides, plugins or themes, and nothing works offline.
 - **No pictures or attachments.** A member app has nowhere to keep files and cannot load a picture from another site, so a picture written in Markdown is shown as a link. No maths, diagrams or code colouring either: a member app can load no library.
