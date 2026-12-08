@@ -38,6 +38,10 @@ export function localDatabase(file = ":memory:") {
       return plain(db.prepare(sql).get(...values));
     },
     async all() {
+      return this.now();
+    },
+    /** The same as all(), at once, so a batch runs without letting another request in between. */
+    now() {
       return { results: db.prepare(sql).all(...values).map(plain) };
     },
     async run() {
@@ -47,12 +51,12 @@ export function localDatabase(file = ":memory:") {
   });
   return {
     prepare: (sql) => statement(sql),
-    /** Every statement or none, as D1 does. */
+    /** Every statement or none, as D1 does, and no other request's statements in between. */
     async batch(statements) {
       db.exec("BEGIN");
       try {
         const results = [];
-        for (const one of statements) results.push(await one.all());
+        for (const one of statements) results.push(one.now());
         db.exec("COMMIT");
         return results;
       } catch (error) {

@@ -154,10 +154,29 @@ function folderFrom(value: unknown): string {
 }
 
 // The tables are made the first time each database is seen. Slice OS hands the same one to every
-// request, so this runs once each time the code starts.
-const made = new WeakSet<object>();
-async function ready(db: any) {
-  if (made.has(db)) return;
+// request, so this runs once each time the code starts. Requests that arrive while it runs wait for
+// the same run; if it fails, the next request tries again.
+const made = new WeakMap<object, Promise<void>>();
+function ready(db: any): Promise<void> {
+  let run = made.get(db);
+  if (!run) {
+    run = makeTables(db);
+    made.set(db, run);
+    run.catch(() => made.delete(db));
+  }
+  return run;
+}
+
+async function hasFolder(db: any) {
+  try {
+    await db.prepare("SELECT folder FROM pages LIMIT 1").first();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function makeTables(db: any) {
   await db.batch([
     db.prepare(
       "CREATE TABLE IF NOT EXISTS branches (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, about TEXT NOT NULL, kind TEXT NOT NULL, owner_id TEXT, made_by TEXT NOT NULL, made_by_name TEXT NOT NULL, made_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0)",
@@ -183,12 +202,13 @@ async function ready(db: any) {
     db.prepare("CREATE TABLE IF NOT EXISTS marks (member_id TEXT NOT NULL, page_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (member_id, page_id))"),
   ]);
   // Folders came after the first pages were written, so the column is added to the table as it is.
+  // Another copy of this code may add it at the same moment; then the column is there all the same.
+  if (await hasFolder(db)) return;
   try {
-    await db.prepare("SELECT folder FROM pages LIMIT 1").first();
-  } catch {
     await db.prepare("ALTER TABLE pages ADD COLUMN folder TEXT NOT NULL DEFAULT ''").run();
+  } catch (error) {
+    if (!(await hasFolder(db))) throw error;
   }
-  made.add(db);
 }
 
 // A page with its branch, as every question about a page reads it.
