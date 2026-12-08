@@ -96,3 +96,4 @@ Recorded December 7, 2026, by the owner:
   - Not checked: the skill read and followed by another AI program; a member other than the owner; the "both changed" case on a real page.
   - Tools that take `page` want the page's short name (`saved.page` in `write_page`'s answer), not its title.
   - A link in double square brackets is counted as a link even inside backticks, so a page that explains the syntax should not write a made-up name that way.
+- **December 8, 2026: the skill `wiki-drive-refresh` was created at Slice OS and version 1 published as a preview** from commit `388e9e6` on `main`: 7 files, at <https://sliceos.app/skills/wiki-drive-refresh>. Not live and not shared. Making it live, sharing it and adding it to anyone's AI are the owner's to do on that page.
