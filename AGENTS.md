@@ -28,6 +28,7 @@ Repository: <https://github.com/ichen27/slice-wiki> (public, MIT). A member app 
 
 - **Write `\u` escapes with care.** An editor turned `/[̀-ͯ]/` into the characters themselves, which are invisible in a diff. `grep -nP "[^\x00-\x7F]"` over `app/` should show only the middle dots in sentences and the apostrophe in `wordCount`.
 - **Taking a title apart to drop accents also takes apart other scripts.** Japanese sounds lost their marks until `slugify` put the text back together (`normalize("NFC")`) after dropping Latin accents.
+- **Slice OS serves a screen only at its exact address, and only to a browser opening it.** `/page` and `/page?b=…&p=…` draw; `/page/a/b` is "Not found". A script's `fetch` of a screen address also gets 404, so check screens by opening them. The local preview is more forgiving than Slice OS here.
 - **The kit's `useScreen()` gives the path only.** A screen that depends on `?b=` reads it with `useQuery` from `parts/nav.tsx`, and is keyed by it so moving between two pages starts the screen afresh.
 - **Types are removed, not checked,** by Slice OS and by `npm run check`.
 - **The local database refuses a statement with more than 100 values,** as Slice OS's does, so a test catches it. Links are written thirty to a statement.
@@ -64,6 +65,12 @@ Recorded December 7, 2026, by the owner:
 
 ## Published
 
-Nothing yet. The app ID `wiki` has not been reserved at Slice OS, and no version has been published.
-
-Not checked anywhere but the local preview: the tools as a member's AI is offered them; the tables being made in Slice OS's database; a link to a page opened under Slice OS's own bar; the rules with real members.
+- **December 7, 2026: the app ID `wiki` was reserved**, and **version 1 was published as a preview** from commit `a22fe94` on `main`. Address <https://wiki.sliceos.app>; under Slice OS's bar at <https://sliceos.app/build/wiki>. Not live, not shared, Private. Slice OS accepted 17 files, the server code and all nine tools.
+- Checked at Slice OS as the owner, without writing a page:
+  - The tables were made in Slice OS's database, and the owner's own branch (`~ivan-chen`) was made on first use.
+  - The owner's AI connection is offered all nine tools, named `wiki__search`, `wiki__read_page` and so on. `wiki__list_branches`, `wiki__list_pages`, `wiki__recent_changes` and `wiki__search` answered, and `wiki__read_page` refused a page that does not exist in the app's own words.
+  - `/api/home`, `/api/branches/mine` and `/api/search` answer 200, `/api/read/…` answers 404 for a page that does not exist, and `/__slice/organization` answers.
+  - Home, Search, My branch, New page, a branch at `/branch?b=…` and a page at `/page?b=…&p=…` draw at the app's own address, and each keeps its `?…` when opened directly. Home draws under Slice OS's bar.
+  - Signed out, every address answers 401.
+- Not checked at Slice OS: saving a page, by hand or through a tool (nothing has been written there yet, and a page cannot be deleted, only archived); history, locking and archiving; two people saving the same page; the rules with a second member; Copy link inside Slice OS's frame; a phone.
+- The connection used to publish is kept outside this repository. On the owner's Mac mini, `~/.config/slice-wiki/connection-claude.json` is a link to the connection already saved for Overlap's publisher, on the owner's word that the existing access be used, so there is one pass in one place.
