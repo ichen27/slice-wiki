@@ -112,3 +112,95 @@ export function prefixLines(text, start, end, mark) {
   const put = lines.join("\n");
   return { text: text.slice(0, from) + put + text.slice(to), start: from + mark.length, end: from + put.length };
 }
+
+export const graphAddress = () => "/graph";
+
+/**
+ * The properties at the top of a page: "name: value" lines between two "---" lines. A value is
+ * one thing, "[a, b]", or "- a" lines under the name. Repeated in server.ts.
+ */
+export function properties(body) {
+  const values = {};
+  const text = String(body ?? "");
+  const match = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text);
+  if (!match) return { values, rest: text };
+  const clean = (said) => said.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+  let name = "";
+  for (const line of match[1].split("\n")) {
+    const item = /^\s*-\s+(.*)$/.exec(line);
+    const pair = /^([A-Za-z][A-Za-z0-9 _-]{0,40}):(.*)$/.exec(line);
+    if (item && name) values[name].push(clean(item[1]));
+    else if (pair) {
+      name = pair[1].trim().toLowerCase();
+      const said = pair[2].trim();
+      const list = /^\[(.*)\]$/.exec(said);
+      values[name] = (list ? list[1].split(",") : said ? [said] : []).map(clean).filter(Boolean);
+    } else name = "";
+  }
+  return { values, rest: text.slice(match[0].length) };
+}
+
+/** What may be written after a "#" to make a tag, and what a tag needs besides digits. */
+export const TAG = /^[\p{L}\p{N}_/-]+$/u;
+export const isTag = (written) => written.length <= 60 && TAG.test(written) && /[^\d/]/.test(written);
+
+/** A page's tags: "#tag" in its words, and its "tags" property. Lower case, once each. Repeated in server.ts. */
+export function tagsIn(body) {
+  const { values, rest } = properties(body);
+  const found = new Set();
+  const add = (written) => {
+    const tag = written.replace(/^#/, "").toLowerCase().replace(/^\/+|\/+$/g, "");
+    if (tag && isTag(tag) && found.size < 30) found.add(tag);
+  };
+  for (const said of [...(values.tags ?? []), ...(values.tag ?? [])]) for (const one of said.split(/[\s,]+/)) add(one);
+  const prose = rest.replace(/^(```|~~~)[\s\S]*?^\1[^\n]*$/gm, " ").replace(/`[^`\n]*`/g, " ");
+  for (const match of prose.matchAll(/(?:^|[\s(])#([\p{L}\p{N}_/-]+)/gu)) add(match[1]);
+  return [...found];
+}
+
+/** Other names a page answers to in [[links]]: its "aliases" property. Repeated in server.ts. */
+export function aliasesIn(body) {
+  const { values } = properties(body);
+  return [...(values.aliases ?? []), ...(values.alias ?? [])].filter((one) => one.length <= 200).slice(0, 10);
+}
+
+/**
+ * How well what was typed finds a name, or -1 when it does not. The letters must all be there
+ * in order ("dn" finds "Daily notes"); together, early, and at the start of words is better.
+ */
+export function fuzzy(typed, name) {
+  const want = String(typed ?? "").toLowerCase().replace(/\s+/g, "");
+  const text = String(name ?? "").toLowerCase();
+  if (!want) return 0;
+  const whole = text.indexOf(String(typed).toLowerCase().trim());
+  if (whole >= 0) return 2000 - whole * 4 - text.length;
+  let score = 0;
+  let at = -1;
+  for (const letter of want) {
+    const next = text.indexOf(letter, at + 1);
+    if (next < 0) return -1;
+    const starts = next === 0 || /[^\p{L}\p{N}]/u.test(text[next - 1]);
+    score += (next === at + 1 ? 12 : 0) + (starts ? 16 : 0) - Math.min(next - at - 1, 8);
+    at = next;
+  }
+  return Math.max(1, 600 + score - text.length);
+}
+
+const two = (number) => String(number).padStart(2, "0");
+/** A day as a daily note is named: 2026-12-07, by this computer's clock. */
+export const dayName = (now = new Date()) => `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+
+/** A template's words with {{title}}, {{date}} and {{time}} filled in. */
+export function fillTemplate(text, title, now = new Date()) {
+  return properties(text).rest.replace(/\{\{\s*(title|date|time)\s*\}\}/gi, (_, name) =>
+    name.toLowerCase() === "title" ? title : name.toLowerCase() === "date" ? dayName(now) : `${two(now.getHours())}:${two(now.getMinutes())}`,
+  );
+}
+
+/** A folder as written, tidied: "  Guides // Onboarding/ " is "Guides/Onboarding". */
+export const tidyFolder = (written) =>
+  String(written ?? "")
+    .split("/")
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("/");

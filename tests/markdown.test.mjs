@@ -28,7 +28,7 @@ test("headings have a level and an address of their own, and repeats are numbere
     { t: "h", level: 1, id: "title", c: ["Title"] },
     { t: "h", level: 2, id: "part", c: ["Part"] },
   ]);
-  assert.deepEqual(parse("#hashtag"), [p("#hashtag")]);
+  assert.deepEqual(parse("#hashtag"), [p({ t: "tag", name: "hashtag" })]);
 });
 
 test("bold, italic, struck and code", () => {
@@ -97,7 +97,7 @@ test("double brackets link to another page, with other words when given", () => 
     }, "."),
   ]);
   assert.deepEqual(parse("![[Embedded]] [[ ]] [[a\nb]]"), [
-    p({ t: "wiki", target: "Embedded", label: "Embedded" }, " [[ ]] [[a", { t: "br" }, "b]]"),
+    p({ t: "embed", target: "Embedded", label: "Embedded" }, " [[ ]] [[a", { t: "br" }, "b]]"),
   ]);
   assert.deepEqual(wikiLinks("[[A]] `[[not]]` [[B|b]] [[A]]\n```\n[[code]]\n```"), ["A", "B"]);
 });
@@ -165,7 +165,7 @@ test("tables, with a side for each column", () => {
 
 test("what Obsidian keeps at the top of a note is set apart", () => {
   assert.deepEqual(parse("---\ntags: [a]\n---\n# Title"), [
-    { t: "meta", text: "tags: [a]" },
+    { t: "meta", text: "tags: [a]", values: { tags: ["a"] } },
     { t: "h", level: 1, id: "title", c: ["Title"] },
   ]);
 });
@@ -184,4 +184,60 @@ test("nothing typed can make the reader loop or run out of room", () => {
   const began = Date.now();
   assert.ok(parse(long).length > 0);
   assert.ok(Date.now() - began < 2000, "reading took too long");
+});
+
+test("highlights, tags and comments, as Obsidian writes them", () => {
+  assert.deepEqual(parse("A ==bright *idea*== here."), [p("A ", { t: "mark", c: ["bright ", { t: "em", c: ["idea"] }] }, " here.")]);
+  assert.deepEqual(parse("a == b == c and a==b"), [p("a == b == c and a==b")]);
+  assert.deepEqual(parse("See #clients/retail and (#Q4) but not a#b, #123 or `#code`."), [
+    p("See ", { t: "tag", name: "clients/retail" }, " and (", { t: "tag", name: "Q4" }, ") but not a#b, #123 or ", { t: "codespan", text: "#code" }, "."),
+  ]);
+  assert.deepEqual(parse("Kept %%not this%% kept."), [p("Kept  kept.")]);
+  assert.deepEqual(parse("Before\n\n%%\nA note to ourselves.\n\n# Not a heading\n%%\n\nAfter"), [p("Before"), p("After")]);
+  assert.deepEqual(parse("A block with a name. ^intro-1"), [p("A block with a name.")]);
+});
+
+test("a quote that names a kind is a callout, and may fold", () => {
+  assert.deepEqual(parse("> [!tip] Use the *template*\n> It saves time.\n> - one"), [
+    {
+      t: "callout",
+      kind: "tip",
+      title: ["Use the ", { t: "em", c: ["template"] }],
+      fold: null,
+      c: [p("It saves time."), { t: "list", ordered: false, start: 1, items: [{ task: null, c: [p("one")] }] }],
+    },
+  ]);
+  assert.deepEqual(parse("> [!WARNING]-\n> Careful."), [{ t: "callout", kind: "warning", title: ["Warning"], fold: "closed", c: [p("Careful.")] }]);
+  assert.equal(parse("> [!faq]+ Open")[0].fold, "open");
+  assert.equal(parse("> [not a callout]\n> text")[0].t, "quote");
+});
+
+test("a page shown inside another stands alone; in a line it is part of the line", () => {
+  assert.deepEqual(parse("![[Offer letters]]"), [{ t: "embed", target: "Offer letters", label: "Offer letters" }]);
+  assert.deepEqual(parse("See ![[ops/Timeline|the dates]] here."), [p("See ", { t: "embed", target: "ops/Timeline", label: "the dates" }, " here.")]);
+  assert.deepEqual(wikiLinks("![[A]] and [[B]]\n\n> [!note] [[C]]\n> [[D]][^1]\n\n[^1]: [[E]]"), ["A", "B", "C", "D", "E"]);
+});
+
+test("footnotes are numbered as the page first points to them, and listed at its end", () => {
+  const tree = parse("Second[^b] and first[^a], again[^b], lost[^zz].\n\n[^a]: The *first*.\n[^b]: The second,\n  carried on.\n[^unused]: Never pointed to.");
+  assert.deepEqual(tree, [
+    p("Second", { t: "fnref", id: "b", n: 1 }, " and first", { t: "fnref", id: "a", n: 2 }, ", again", { t: "fnref", id: "b", n: 1 }, ", lost", { t: "fnref", id: "zz", n: 0 }, "."),
+    {
+      t: "footnotes",
+      items: [
+        { id: "b", n: 1, c: ["The second,", { t: "br" }, "carried on."] },
+        { id: "a", n: 2, c: ["The ", { t: "em", c: ["first"] }, "."] },
+      ],
+    },
+  ]);
+  // Reading one page leaves nothing behind for the next.
+  assert.deepEqual(parse("Plain[^a]."), [p("Plain", { t: "fnref", id: "a", n: 0 }, ".")]);
+});
+
+test("properties are read as names and values", () => {
+  const [meta, ...rest] = parse("---\ntags: [clients, Q4]\naliases:\n  - The plan\n  - \"Plan B\"\nowner: Ana\nempty:\n---\nWords.");
+  assert.deepEqual(meta.values, { tags: ["clients", "Q4"], aliases: ["The plan", "Plan B"], owner: ["Ana"], empty: [] });
+  assert.deepEqual(rest, [p("Words.")]);
+  // A rule at the top of a page with no closing line is a rule, not properties.
+  assert.equal(parse("---\nJust words.")[0].t, "hr");
 });

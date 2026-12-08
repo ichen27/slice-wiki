@@ -6,15 +6,21 @@
 // `code`, fenced code, quotes, bulleted, numbered and task lists (nested), tables, rules, links,
 // bare web addresses, pictures (shown as links), [[links to pages]], and the block of properties
 // Obsidian keeps at the top of a note. As in Obsidian, a new line breaks the line.
-// What it does not: HTML (shown as typed), code set in by four spaces, footnotes.
+// From Obsidian besides: ==highlights==, #tags, %%comments%% (left out), callouts ("> [!note]"),
+// ![[Page]] to show another page inside this one, footnotes, and "^names" for a block (left out).
+// What it does not: HTML (shown as typed), code set in by four spaces, mathematics.
 //
 // Blocks: { t: "h", level, id, c } { t: "p", c } { t: "code", lang, text } { t: "quote", c }
 //   { t: "list", ordered, start, items: [{ task, c }] } { t: "table", align, head, rows }
-//   { t: "hr" } { t: "meta", text }
+//   { t: "hr" } { t: "meta", text, values } { t: "callout", kind, title, fold, c }
+//   { t: "embed", target, label } { t: "footnotes", items: [{ id, n, c }] }
 // Inside a line: a string, or { t: "strong" | "em" | "del", c } { t: "codespan", text }
 //   { t: "link", href, c } { t: "wiki", target, label } { t: "image", alt, src } { t: "br" }
+//   { t: "mark", c } { t: "tag", name } { t: "embed", target, label } { t: "fnref", id }
 
 /** How deep quotes, lists and marks may nest before the rest is read as plain text. */
+import { isTag, properties } from "./wiki.js";
+
 const MOST_DEPTH = 6;
 /** How far ahead a mark's other end is looked for, so a long page of stray marks reads quickly. */
 const MOST_SPAN = 3000;
@@ -53,7 +59,8 @@ export function plain(nodes) {
     if (typeof node === "string") text += node;
     else if (node.t === "br") text += " ";
     else if (node.t === "codespan") text += node.text;
-    else if (node.t === "wiki") text += node.label;
+    else if (node.t === "wiki" || node.t === "embed") text += node.label;
+    else if (node.t === "tag") text += `#${node.name}`;
     else if (node.t === "image") text += node.alt;
     else if (node.c) text += plain(node.c);
   }
@@ -216,7 +223,39 @@ function inline(text, depth = 0, bare = true) {
       at = close + run;
       continue;
     }
-    // [[Page]], [[branch/Page|other words]], and Obsidian's ![[Page]], which is a link here.
+    // %%A comment%% is for the people writing the page, and is left out of it.
+    if (char === "%" && text[at + 1] === "%") {
+      const close = text.indexOf("%%", at + 2);
+      if (close >= 0 && close - at < MOST_SPAN) {
+        at = close + 2;
+        continue;
+      }
+    }
+    if (char === "=" && text[at + 1] === "=" && text[at + 2] !== "=" && depth < MOST_DEPTH && !SPACE.test(text[at + 2] ?? " ")) {
+      const close = text.indexOf("==", at + 2);
+      if (close > at + 2 && close - at < MOST_SPAN && !SPACE.test(text[close - 1]) && !text.slice(at + 2, close).includes("\n\n")) {
+        add({ t: "mark", c: inline(text.slice(at + 2, close), depth + 1, bare) });
+        at = close + 2;
+        continue;
+      }
+    }
+    if (char === "#" && (at === 0 || /[\s(]/.test(text[at - 1]))) {
+      const tag = /^#([\p{L}\p{N}_/-]+)/u.exec(text.slice(at, at + 80));
+      if (tag && isTag(tag[1])) {
+        add({ t: "tag", name: tag[1].replace(/^\/+|\/+$/g, "") });
+        at += tag[0].length;
+        continue;
+      }
+    }
+    if (char === "[" && text[at + 1] === "^") {
+      const mark = /^\[\^([^\s\]]{1,40})\]/.exec(text.slice(at, at + 50));
+      if (mark && text[at + mark[0].length] !== ":") {
+        add({ t: "fnref", id: mark[1] });
+        at += mark[0].length;
+        continue;
+      }
+    }
+    // [[Page]] and [[branch/Page|other words]] link to a page; ![[Page]] shows it here.
     const embedded = char === "!" && text.startsWith("[[", at + 1);
     if (embedded || (char === "[" && text[at + 1] === "[")) {
       const open = at + (embedded ? 3 : 2);
@@ -226,7 +265,7 @@ function inline(text, depth = 0, bare = true) {
         const bar = inner.indexOf("|");
         const target = (bar < 0 ? inner : inner.slice(0, bar)).trim();
         if (target) {
-          add({ t: "wiki", target, label: (bar < 0 ? "" : inner.slice(bar + 1).trim()) || target });
+          add({ t: embedded ? "embed" : "wiki", target, label: (bar < 0 ? "" : inner.slice(bar + 1).trim()) || target });
           at = open + close + 2;
           continue;
         }
@@ -379,6 +418,11 @@ function readList(lines, from, ids, depth) {
   return [{ t: "list", ordered, start: ordered ? Number.parseInt(first[2], 10) : 1, items }, at];
 }
 
+const CALLOUT = /^\[!([A-Za-z][A-Za-z0-9-]{0,30})\]([+-]?)[ \t]*(.*)$/;
+const NOTE = /^ {0,3}\[\^([^\s\]]{1,40})\]:[ \t]*(.*)$/;
+/** Footnotes are gathered here while a page is read, and put at its end. */
+let notes = null;
+
 function blocks(lines, ids, depth) {
   const out = [];
   let at = 0;
@@ -419,7 +463,33 @@ function blocks(lines, ids, depth) {
     if (QUOTE.test(line)) {
       const inner = [];
       while (at < lines.length && QUOTE.test(lines[at])) inner.push(lines[at++].replace(/^ {0,3}> ?/, ""));
-      out.push({ t: "quote", c: blocks(inner, ids, depth + 1) });
+      // "> [!tip] A title" starts a callout: a boxed note of a kind, which may fold shut.
+      const callout = CALLOUT.exec(inner[0] ?? "");
+      if (callout) {
+        const kind = callout[1].toLowerCase();
+        out.push({
+          t: "callout",
+          kind,
+          title: inline(callout[3].trim() || kind[0].toUpperCase() + kind.slice(1)),
+          fold: callout[2] === "-" ? "closed" : callout[2] === "+" ? "open" : null,
+          c: blocks(inner.slice(1), ids, depth + 1),
+        });
+      } else out.push({ t: "quote", c: blocks(inner, ids, depth + 1) });
+      continue;
+    }
+    // A comment over several lines, between two lines of "%%".
+    if (line.trim() === "%%") {
+      at++;
+      while (at < lines.length && lines[at].trim() !== "%%") at++;
+      at++;
+      continue;
+    }
+    const note = NOTE.exec(line);
+    if (note && notes) {
+      const said = [note[2]];
+      at++;
+      while (at < lines.length && lines[at].trim() && /^ {2,}/.test(lines[at])) said.push(lines[at++].trim());
+      notes.push({ id: note[1], c: inline(said.join("\n").trim()) });
       continue;
     }
     if (ITEM.test(line)) {
@@ -461,27 +531,65 @@ function blocks(lines, ids, depth) {
       said.push(lines[at++].trim());
     }
     if (underlined) out.push(heading(underlined, said.join(" "), ids));
-    else out.push({ t: "p", c: inline(said.join("\n")) });
+    else {
+      // A name for the block at its end, such as " ^intro", is for linking and is not shown.
+      const c = inline(said.join("\n").replace(/(?:^|\s)\^[A-Za-z0-9-]+$/, ""));
+      // A page shown inside this one stands on its own, not in a line of words.
+      if (c.length === 1 && c[0].t === "embed") out.push(c[0]);
+      else if (c.length > 0) out.push({ t: "p", c });
+    }
   }
   return out;
 }
 
+/** Every mark for a footnote in the tree, in the order they are met. */
+function marks(nodes, found = []) {
+  for (const node of nodes) {
+    if (typeof node === "string") continue;
+    if (node.t === "fnref") found.push(node);
+    if (node.t === "list") node.items.forEach((item) => marks(item.c, found));
+    else if (node.t === "table") [node.head, ...node.rows].forEach((row) => row.forEach((cell) => marks(cell, found)));
+    else {
+      if (node.title) marks(node.title, found);
+      if (node.c) marks(node.c, found);
+    }
+  }
+  return found;
+}
+
 /** A page's Markdown as a tree of blocks. Anything that is not text is read as an empty page. */
 export function parse(source) {
-  let lines = (typeof source === "string" ? source : "")
-    .replace(/\r\n?/g, "\n")
+  const text = (typeof source === "string" ? source : "").replace(/\r\n?/g, "\n");
+  const { values, rest } = properties(text);
+  const out = [];
+  if (rest !== text) {
+    const top = text.slice(0, text.length - rest.length).split("\n");
+    out.push({ t: "meta", text: top.slice(1, top.lastIndexOf("---")).join("\n"), values });
+  }
+  const lines = rest
     .split("\n")
     // A tab at the start of a line counts as four spaces.
     .map((line) => line.replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    ")));
-  const out = [];
-  if (lines[0] === "---") {
-    const end = lines.indexOf("---", 1);
-    if (end > 0) {
-      out.push({ t: "meta", text: lines.slice(1, end).join("\n") });
-      lines = lines.slice(end + 1);
+  notes = [];
+  let tree;
+  let defined;
+  try {
+    tree = blocks(lines, new Map(), 0);
+    defined = notes;
+  } finally {
+    notes = null;
+  }
+  // Footnotes are numbered in the order the page first points to them.
+  const order = [];
+  for (const mark of marks(tree)) {
+    if (!defined.some((one) => one.id === mark.id)) mark.n = 0;
+    else {
+      if (!order.includes(mark.id)) order.push(mark.id);
+      mark.n = order.indexOf(mark.id) + 1;
     }
   }
-  return out.concat(blocks(lines, new Map(), 0));
+  const items = order.map((id, index) => ({ id, n: index + 1, c: defined.find((one) => one.id === id).c }));
+  return out.concat(tree, items.length > 0 ? [{ t: "footnotes", items }] : []);
 }
 
 /** The page's own headings, for the outline beside it. */
@@ -494,10 +602,13 @@ export function wikiLinks(source) {
   const walk = (nodes) => {
     for (const node of nodes) {
       if (typeof node === "string") continue;
-      if (node.t === "wiki") found.add(node.target);
-      if (node.t === "list") node.items.forEach((item) => walk(item.c));
+      if (node.t === "wiki" || node.t === "embed") found.add(node.target);
+      if (node.t === "list" || node.t === "footnotes") node.items.forEach((item) => walk(item.c));
       else if (node.t === "table") [node.head, ...node.rows].forEach((row) => row.forEach(walk));
-      else if (node.c) walk(node.c);
+      else {
+        if (node.title) walk(node.title);
+        if (node.c) walk(node.c);
+      }
     }
   };
   walk(parse(source));
