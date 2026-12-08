@@ -72,6 +72,7 @@ This parses every script, runs the tests (the Markdown reader, the server's rule
 | `app/parts/graph.tsx`, `force.js` | Drawing the graph, and laying it out |
 | `app/parts/markdown.js`, `render.tsx` | Reading Markdown into a tree, and drawing the tree |
 | `app/parts/store.js`, `derive.js` | What the workspace remembers, and what it works out from the index |
+| `app/parts/demo.js`, `demo-wiki.js` | The demo: a made-up firm's wiki answered in the browser from the server's own answers, which `scripts/demo-wiki.mjs` makes |
 | `app/parts/` (others) | The editor, the boxes that find things, page previews, icons, helpers |
 | `app/screens/` | One file per address; each shows the same workspace |
 | `app/app.json`, `guide.md`, `icon.svg`, `app.css` | The app's name, its section and AI tools; the members' guide; the icon; the look |
