@@ -1,6 +1,4 @@
-// A person's own branch: where they post, and where their drafts wait.
-import { BranchView } from "../parts/lists.tsx";
+// Every address of the wiki shows the same workspace; parts/workspace.tsx reads the address.
+import { Workspace } from "../parts/workspace.tsx";
 
-export default function Mine() {
-  return <BranchView slug="mine" />;
-}
+export default Workspace;

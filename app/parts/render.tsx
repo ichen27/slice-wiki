@@ -1,13 +1,76 @@
 // Draws a page from the tree parts/markdown.js reads it into. Everything a person typed is
 // drawn as text inside elements made here, so no markup of theirs reaches the browser.
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { readPage } from "./api.js";
 import { parse } from "./markdown.js";
 import { To } from "./nav.tsx";
-import { headingId, linkFor } from "./wiki.js";
+import { prefer, setWords } from "./store.js";
+import { headingId, linkFor, target } from "./wiki.js";
 
-/** Where the page is, and where the server found each of its [[links]] to lead. */
-type Around = { branch: string; links?: Record<string, unknown> | null };
+/** Where the page is, where the server found each of its [[links]] to lead, and how deep inside other pages this one is shown. */
+type Around = { branch: string; links?: Record<string, any> | null; depth: number };
+
+/** Shows the pages that carry a tag, in the search pane. */
+export function showTag(tag: string) {
+  setWords(`tag:${tag}`);
+  prefer((prefs: any) => ({ left: { ...prefs.left, open: true, pane: "search" } }));
+}
+
+export function Tag({ name }: { name: string }) {
+  return (
+    <button type="button" className="wk-tag" onClick={() => showTag(name.toLowerCase())}>
+      #{name}
+    </button>
+  );
+}
+
+/** Where a [[link]] as written leads: the address, and the page's branch and name when it is written. */
+function leads(written: string, around: Around) {
+  const { address, missing } = linkFor(written, around.links, around.branch);
+  const found = around.links && Object.hasOwn(around.links, written) ? around.links[written] : undefined;
+  const to = target(written);
+  const page = missing ? null : found ? { branch: found.branch, slug: found.slug } : { branch: to.branch || around.branch, slug: to.slug };
+  return { address, missing, page };
+}
+
+/** Another page, shown inside this one. Two deep at most; further in, it is a link. */
+function Embed({ node, around }: { node: any; around: Around }) {
+  const { address, missing, page } = leads(node.target, around);
+  const [read, setRead] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
+  const key = page ? `${page.branch}/${page.slug}` : "";
+  useEffect(() => {
+    if (!page) return;
+    let showing = true;
+    setRead(null);
+    setFailed(false);
+    readPage(page.branch, page.slug).then(
+      (answer: any) => showing && setRead(answer),
+      () => showing && setFailed(true),
+    );
+    return () => {
+      showing = false;
+    };
+  }, [key]);
+  if (missing || failed)
+    return (
+      <p className="wk-embed wk-embed-none">
+        <To to={address} className="wk-link wk-missing">
+          {node.label}
+        </To>{" "}
+        is not written yet.
+      </p>
+    );
+  return (
+    <div className="wk-embed">
+      <To to={address} className="wk-embed-title" page={key}>
+        {read?.page.title ?? node.label}
+      </To>
+      {read ? <Formatted source={read.page.body} branch={read.page.branch} links={read.links} depth={around.depth + 1} /> : <p className="wk-soft">Reading…</p>}
+    </div>
+  );
+}
 
 function line(nodes: any[], around: Around): ReactNode[] {
   return nodes.map((node, index) => {
@@ -21,8 +84,23 @@ function line(nodes: any[], around: Around): ReactNode[] {
         return <em key={index}>{line(node.c, around)}</em>;
       case "del":
         return <del key={index}>{line(node.c, around)}</del>;
+      case "mark":
+        return <mark key={index}>{line(node.c, around)}</mark>;
       case "codespan":
         return <code key={index}>{node.text}</code>;
+      case "tag":
+        return <Tag key={index} name={node.name} />;
+      case "fnref":
+        // A mark with no footnote written for it is shown as it was typed.
+        return node.n ? (
+          <sup key={index}>
+            <a className="wk-link" href={`#fn-${node.id}`} aria-label={`Footnote ${node.n}`}>
+              {node.n}
+            </a>
+          </sup>
+        ) : (
+          <Fragment key={index}>[^{node.id}]</Fragment>
+        );
       case "link":
         // A place inside the wiki moves without loading the page; anywhere else opens beside it.
         return node.href.startsWith("/") ? (
@@ -30,14 +108,21 @@ function line(nodes: any[], around: Around): ReactNode[] {
             {line(node.c, around)}
           </To>
         ) : (
-          <a key={index} className="wk-link" href={node.href} {...(node.href.startsWith("#") ? {} : { target: "_blank", rel: "noreferrer noopener" })}>
+          <a key={index} className="wk-link wk-outside" href={node.href} {...(node.href.startsWith("#") ? {} : { target: "_blank", rel: "noreferrer noopener" })}>
             {line(node.c, around)}
           </a>
         );
+      case "embed":
       case "wiki": {
-        const { address, missing } = linkFor(node.target, around.links, around.branch);
+        const { address, missing, page } = leads(node.target, around);
         return (
-          <To key={index} to={address} className={missing ? "wk-link wk-missing" : "wk-link"} title={missing ? "Not written yet. Open it to write it." : undefined}>
+          <To
+            key={index}
+            to={address}
+            className={missing ? "wk-link wk-missing" : "wk-link"}
+            title={missing ? "Not written yet. Open it to write it." : undefined}
+            page={page ? `${page.branch}/${page.slug}` : undefined}
+          >
             {node.label}
           </To>
         );
@@ -48,7 +133,7 @@ function line(nodes: any[], around: Around): ReactNode[] {
           <span key={index} className="wk-picture">
             Picture:{" "}
             {node.src ? (
-              <a className="wk-link" href={node.src} target="_blank" rel="noreferrer noopener">
+              <a className="wk-link wk-outside" href={node.src} target="_blank" rel="noreferrer noopener">
                 {node.alt || node.src}
               </a>
             ) : (
@@ -63,17 +148,65 @@ function line(nodes: any[], around: Around): ReactNode[] {
 }
 
 const HEADINGS = ["h2", "h3", "h4", "h5", "h6", "h6"] as const;
+/** The kinds of callout Obsidian knows, and the other names each goes by. */
+const KINDS: Record<string, string> = {
+  summary: "abstract",
+  tldr: "abstract",
+  hint: "tip",
+  important: "tip",
+  check: "success",
+  done: "success",
+  help: "question",
+  faq: "question",
+  caution: "warning",
+  attention: "warning",
+  fail: "failure",
+  missing: "failure",
+  error: "danger",
+  cite: "quote",
+};
+const KNOWN = ["note", "abstract", "info", "todo", "tip", "success", "question", "warning", "failure", "danger", "bug", "example", "quote"];
+
+function Properties({ values }: { values: Record<string, string[]> }) {
+  const names = Object.keys(values);
+  if (names.length === 0) return null;
+  return (
+    <details className="wk-props" open>
+      <summary>Properties</summary>
+      <dl>
+        {names.map((name) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>
+              {values[name].length === 0 && <span className="wk-soft">Empty</span>}
+              {name === "tags" || name === "tag"
+                ? values[name]
+                    .flatMap((said) => said.split(/[\s,]+/))
+                    .filter(Boolean)
+                    .map((tag, at) => <Tag key={at} name={tag.replace(/^#/, "")} />)
+                : values[name].map((value, at) => (
+                    <span key={at} className={values[name].length > 1 ? "wk-chip" : undefined}>
+                      {value}
+                    </span>
+                  ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
 
 function blocks(tree: any[], around: Around): ReactNode[] {
   return tree.map((block, index) => {
     switch (block.t) {
       case "h": {
         // The page's title is the screen's one first-level heading, so a "#" here is a second.
-        const Tag = HEADINGS[block.level - 1];
+        const Heading = HEADINGS[block.level - 1];
         return (
-          <Tag key={index} id={headingId(block.id)} className={`wk-h${block.level}`}>
+          <Heading key={index} id={around.depth === 0 ? headingId(block.id) : undefined} className={`wk-h${block.level}`}>
             {line(block.c, around)}
-          </Tag>
+          </Heading>
         );
       }
       case "p":
@@ -86,14 +219,37 @@ function blocks(tree: any[], around: Around): ReactNode[] {
         );
       case "quote":
         return <blockquote key={index}>{blocks(block.c, around)}</blockquote>;
+      case "callout": {
+        const kind = KINDS[block.kind] ?? (KNOWN.includes(block.kind) ? block.kind : "note");
+        const title = <span className="wk-callout-title">{line(block.title, around)}</span>;
+        const body = block.c.length > 0 && <div className="wk-callout-body">{blocks(block.c, around)}</div>;
+        return block.fold ? (
+          <details key={index} className="wk-callout" data-kind={kind} open={block.fold === "open"}>
+            <summary>{title}</summary>
+            {body}
+          </details>
+        ) : (
+          <div key={index} className="wk-callout" data-kind={kind}>
+            {title}
+            {body}
+          </div>
+        );
+      }
+      case "embed":
+        return around.depth < 2 ? <Embed key={index} node={block} around={around} /> : <p key={index}>{line([block], around)}</p>;
       case "hr":
         return <hr key={index} />;
       case "meta":
+        return <Properties key={index} values={block.values ?? {}} />;
+      case "footnotes":
         return (
-          <details key={index} className="wk-meta">
-            <summary>Properties</summary>
-            <pre>{block.text}</pre>
-          </details>
+          <ol key={index} className="wk-footnotes">
+            {block.items.map((item: any) => (
+              <li key={item.id} id={around.depth === 0 ? `fn-${item.id}` : undefined}>
+                {line(item.c, around)}
+              </li>
+            ))}
+          </ol>
         );
       case "list": {
         const items = block.items.map((item: any, at: number) => {
@@ -150,8 +306,20 @@ function blocks(tree: any[], around: Around): ReactNode[] {
 }
 
 /** A page's words, formatted. Give `tree` when the page has been read already, or `source`. */
-export function Formatted({ source, tree, branch, links }: { source?: string; tree?: any[]; branch: string; links?: Record<string, unknown> | null }) {
+export function Formatted({
+  source,
+  tree,
+  branch,
+  links,
+  depth = 0,
+}: {
+  source?: string;
+  tree?: any[];
+  branch: string;
+  links?: Record<string, unknown> | null;
+  depth?: number;
+}) {
   const read = useMemo(() => tree ?? parse(source ?? ""), [tree, source]);
   if (read.length === 0) return <p className="wk-soft">Nothing is written here yet.</p>;
-  return <div className="wk-prose">{blocks(read, { branch, links })}</div>;
+  return <div className="wk-prose">{blocks(read, { branch, links: links as any, depth })}</div>;
 }

@@ -42,7 +42,7 @@ export const headingId = (id) => `h-${id}`;
 export const pageAddress = (branch, slug, heading = "") => `/page?${query({ b: branch, p: slug })}${heading ? `#${headingId(heading)}` : ""}`;
 export const branchAddress = (slug) => `/branch?${query({ b: slug })}`;
 /** The screen for writing a page that does not exist yet, with its title filled in. */
-export const newAddress = (branch, title = "") => `/new?${query({ b: branch, t: title })}`;
+export const newAddress = (branch, title = "", folder = "") => `/new?${query({ b: branch, t: title, f: folder })}`;
 export const searchAddress = (words = "") => (words ? `/search?${query({ q: words })}` : "/search");
 
 /**
