@@ -25,6 +25,21 @@ export async function ask(method, path, body) {
 /** The address a page is read from. */
 export const readAddress = (branch, slug) => `/api/read/${encodeURIComponent(branch)}/${encodeURIComponent(slug)}`;
 
+// A page read a moment ago is not asked for again: resting on a link, a page shown inside
+// another, and the panes beside a page all read through here. Saving anything forgets them all.
+const pages = new Map();
+export function readPage(branch, slug) {
+  const key = `${branch}/${slug}`;
+  const have = pages.get(key);
+  if (have && Date.now() - have.at < 60_000) return have.answer;
+  const answer = ask("GET", readAddress(branch, slug));
+  pages.set(key, { at: Date.now(), answer });
+  answer.catch(() => pages.delete(key));
+  if (pages.size > 200) pages.delete(pages.keys().next().value);
+  return answer;
+}
+export const forgetPages = () => pages.clear();
+
 // Words being written are kept in this browser until they are saved, so a closed tab or a
 // lost connection does not lose them. Nobody else sees them and they are on no other device.
 const KEY = "wiki:unsaved:";

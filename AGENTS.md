@@ -15,23 +15,26 @@ Repository: <https://github.com/ichen27/slice-wiki> (public, MIT). A member app 
 ## Layout
 
 - `app/`: the app as Slice OS takes it.
-  - `app.json` (name, the three sections of the bar, the nine tools), `guide.md` (members read it in Slice OS), `icon.svg`, `app.css` (classes prefixed `wk-`).
-  - `server.ts`: tables, rules, addresses under `/api/`, and tools.
-  - `screens/home.tsx` (`/`), `search.tsx` (`/search?q=`), `mine.tsx` (`/mine`), `branch.tsx` (`/branch?b=`), `page.tsx` (`/page?b=&p=`, reading, editing and history), `new.tsx` (`/new?b=&t=`).
-  - `parts/` with no page in them, each tested directly: `markdown.js` (Markdown to a tree), `wiki.js` (names, addresses, words for times, the editor's buttons), `api.js` (asking the server, unsaved words in the browser).
-  - `parts/` that draw: `render.tsx` (the tree as a page), `editor.tsx`, `lists.tsx` (rows of pages, one branch's screen), `nav.tsx` (links and `useQuery`).
+  - `app.json` (name, one section so Slice OS draws no bar of its own, the eleven tools), `guide.md` (members read it in Slice OS), `icon.svg`, `app.css` (classes prefixed `wk-`; the light and dark looks; the kit's bar restyled as a slim strip).
+  - `server.ts`: tables, rules, addresses under `/api/` (among them `/api/index`, the whole wiki in one answer), and tools.
+  - `screens/*.tsx`: one per address (`/`, `/page?b=&p=`, `/branch?b=`, `/new?b=&t=&f=`, `/search?q=`, `/mine`, `/graph`). Each only exports `Workspace`, so moving between addresses keeps the workspace. A new address needs a screen file, or the kit loads the page afresh.
+  - `parts/` with no page in them, each tested directly: `markdown.js` (Markdown to a tree), `wiki.js` (names, addresses, properties, tags, matching typed letters, templates), `derive.js` (what follows from the index), `force.js` (the graph's layout), `api.js` (asking the server, unsaved words in the browser).
+  - `parts/` that draw: `workspace.tsx` (the window, keys, commands), `note.tsx` (reading, editing, history, the page's menu), `branch.tsx`, `explorer.tsx` (left pane), `side.tsx` (right pane), `graph.tsx`, `palette.tsx` (the boxes that find things), `hover.tsx` (page previews), `render.tsx`, `editor.tsx`, `icons.tsx`, `nav.tsx` (links, `useQuery`, `tell` for commands to the open page), `store.js` (what the workspace remembers).
 - `scripts/`: `app-files.mjs` (a copy of Slice OS's rules for an app's files, and its build), `check-app.mjs`, `bundle.mjs`, `slice.mjs` (the publisher), `local-slice.mjs` (runs `server.ts` here against SQLite), `dev-server.mjs` (the local preview), `screenshots.mjs`.
 - `vendor/slice-server/`: a copy of Slice OS's server kit. Never edited here; see `THIRD-PARTY-NOTICES.md`.
-- `tests/`: `node --test`, one file per part or script. `tests/browser/`: Playwright, four tests that share one database and run in order.
+- `tests/`: `node --test`, one file per part or script. `tests/browser/`: Playwright, nine tests that share one database and run in order.
 
 ## Learned while building
 
-- **Write `\u` escapes with care.** An editor turned `/[̀-ͯ]/` into the characters themselves, which are invisible in a diff. `grep -nP "[^\x00-\x7F]"` over `app/` should show only the middle dots in sentences and the apostrophe in `wordCount`.
+- **Write `\u` escapes with care.** An editor turned `/[̀-ͯ]/` into the characters themselves, which are invisible in a diff. `grep -rnP "[\x{0300}-\x{036F}\x{200B}-\x{200F}\x{FEFF}]" app/` should find nothing. Visible non-ASCII in `app/` is only punctuation and key symbols (· … ⌘ ↑ ↓ ⋯ ⏎ − ’).
 - **Taking a title apart to drop accents also takes apart other scripts.** Japanese sounds lost their marks until `slugify` put the text back together (`normalize("NFC")`) after dropping Latin accents.
 - **Slice OS serves a screen only at its exact address, and only to a browser opening it.** `/page` and `/page?b=…&p=…` draw; `/page/a/b` is "Not found". A script's `fetch` of a screen address also gets 404, so check screens by opening them. The local preview is more forgiving than Slice OS here.
 - **The kit's `useScreen()` gives the path only.** A screen that depends on `?b=` reads it with `useQuery` from `parts/nav.tsx`, and is keyed by it so moving between two pages starts the screen afresh.
 - **Types are removed, not checked,** by Slice OS and by `npm run check`.
 - **The local database refuses a statement with more than 100 values,** as Slice OS's does, so a test catches it. Links are written thirty to a statement.
+- **Where a link leads is decided twice:** in `server.ts` (`linksOut`, `linksHere`) and in `parts/derive.js` for the browser. The same page's own name in its own branch, then an alias or old name, then the page of that name changed last in any branch. Change both together.
+- **The kit draws a bare frame inside Slice OS only when the app lists at most one section.** That is what gives the workspace the whole frame. Adding a second section brings back Slice OS's side bar.
+- **`app.css` overrides the kit's colours for the dark look** under `html[data-wk-theme="dark"]`, so the kit's buttons and dialogs follow. Check both looks after changing either.
 
 ## Setup and checks
 
@@ -41,7 +44,7 @@ Node 22.13 or newer.
 npm ci
 bash ci/run.sh     # parse, tests, Slice OS's rules, bundle, browser tests; the same as CI
 npm run dev        # the app at http://127.0.0.1:4178/, saving to .local/wiki.sqlite
-npm run test:browser   # four tests in Chromium against the preview, on port 4179
+npm run test:browser   # nine tests in Chromium against the preview, on port 4179
 ```
 
 The preview acts as Ana, Ben, Cy, Dee or Mo (who runs the wiki). Open `/__local` to choose. It listens on this computer only; from another computer, forward the port over SSH.

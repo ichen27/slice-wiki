@@ -3,7 +3,7 @@
 // SQLite database in memory, one per test.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { slugify, target } from "../app/parts/wiki.js";
+import { aliasesIn, properties, slugify, tagsIn, target } from "../app/parts/wiki.js";
 import { asMember, loadServer, localDatabase } from "../scripts/local-slice.mjs";
 
 const server = await loadServer();
@@ -181,7 +181,9 @@ test("a save names the version it started from, and is refused if the page chang
   assert.deepEqual(await ben("PUT", at, { body: "x", rev: "1" }), refused(400, 'Say which version you started from, as "rev".'));
   assert.deepEqual(await ben("PUT", at, { rev: 1 }), refused(400, "Send the page's words as text."));
   const saved = (await ben("PUT", at, { title: "Case interview guide", body: "Ben's words.", rev: 1, note: "  Rewrote   it " })).body.page;
-  assert.deepEqual([saved.rev, saved.title, saved.slug, saved.by.name], [2, "Case interview guide", "case-interviews", "Ben"]);
+  // A new title is a new name; the old one still leads to the page.
+  assert.deepEqual([saved.rev, saved.title, saved.slug, saved.by.name], [2, "Case interview guide", "case-interview-guide", "Ben"]);
+  assert.equal((await read(ana, "recruiting", "case-interview-guide")).page.id, page.id);
   assert.deepEqual(await ana("PUT", at, { body: "Ana's words.", rev: 1 }), refused(409, "Ben changed this page after you opened it. It is now version 2."));
   assert.equal((await read(ana, "recruiting", "case-interviews")).page.body, "Ben's words.");
   // Saving the same words again is not a new version.
@@ -416,6 +418,7 @@ test("a member's AI reads the wiki through tools, under the same rules", async (
       changedBy: "Ana",
       changedAt: null,
       changedThroughAi: false,
+      folder: "",
       address: "/page?b=recruiting&p=case-interviews",
       text: "Start with the market size. See [[Timeline]].",
       next: null,
@@ -456,7 +459,7 @@ test("what a member's AI writes is marked, and it writes only where the member m
   const made = (await ben.tool("write_page", { branch: "recruiting", title: "Offer letters", text: "A first pass.", note: "Drafted from the old doc" })).body.saved;
   assert.deepEqual(
     { ...made, changedAt: null },
-    { branch: "recruiting", page: "offer-letters", title: "Offer letters", state: "posted", rev: 1, changedBy: "Ben", changedAt: null, changedThroughAi: true, address: "/page?b=recruiting&p=offer-letters" },
+    { branch: "recruiting", page: "offer-letters", title: "Offer letters", folder: "", state: "posted", rev: 1, changedBy: "Ben", changedAt: null, changedThroughAi: true, address: "/page?b=recruiting&p=offer-letters" },
   );
   assert.equal((await read(ana, "recruiting", "offer-letters")).page.ai, true);
   // Changing a page needs the version it read, like anyone's save.
@@ -490,4 +493,178 @@ test("an address the wiki does not have is not found", async () => {
   const { ana } = start();
   assert.equal((await ana("GET", "/api/nothing")).status, 404);
   assert.equal((await ana("DELETE", "/api/pages/x")).status, 404);
+});
+
+const BAD_FOLDER = 'A folder is up to four names with "/" between them, 120 characters in all.';
+const index = async (who) => (await who("GET", "/api/index")).body;
+
+test("a page sits in a folder of its branch, and is moved by whoever may change it", async () => {
+  const { ana, ben, mo } = start();
+  await ana("POST", "/api/branches", { name: "Recruiting" });
+  const { page } = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Offers", body: "", folder: "  Guides // Hiring/ " })).body;
+  assert.equal(page.folder, "Guides/Hiring");
+  assert.equal((await read(ben, "recruiting", "offers")).page.folder, "Guides/Hiring");
+  for (const folder of ["a/b/c/d/e", "x".repeat(61), 7])
+    assert.deepEqual(await ana("POST", "/api/pages", { branch: "recruiting", title: "Other", body: "", folder }), refused(400, BAD_FOLDER));
+  assert.equal((await ben("POST", `/api/pages/${page.id}/move`, { folder: "Guides" })).body.page.folder, "Guides");
+  assert.equal((await ben("POST", `/api/pages/${page.id}/move`, {})).body.page.folder, "");
+  assert.deepEqual(await ben("POST", `/api/pages/${page.id}/move`, { folder: "a/b/c/d/e" }), refused(400, BAD_FOLDER));
+  await mo("POST", `/api/pages/${page.id}/state`, { locked: true });
+  assert.deepEqual(await ben("POST", `/api/pages/${page.id}/move`, { folder: "Guides" }), refused(403, LOCKED));
+  const own = (await ana("POST", "/api/pages", { branch: "mine", title: "Notes", body: "" })).body.page;
+  assert.deepEqual(await ben("POST", `/api/pages/${own.id}/move`, { folder: "x" }), refused(403, NOT_YOURS));
+  assert.deepEqual(await ben("POST", "/api/pages/nope/move", { folder: "x" }), refused(404, NO_PAGE));
+});
+
+test("a renamed page is still found by its old name, and by its aliases", async () => {
+  const { ana, ben } = start();
+  const page = await begun(ana, "Case interviews", "---\naliases: [Cases, The case round]\n---\nHow we run them.");
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Timeline", body: "See [[Case interviews]], [[Cases]] and [[Nothing]]." });
+  let links = (await read(ben, "recruiting", "timeline")).links;
+  assert.deepEqual(links.Cases, { branch: "recruiting", slug: "case-interviews", title: "Case interviews" });
+  assert.equal(links.Nothing, null);
+  assert.equal((await read(ben, "recruiting", "the-case-round")).page.id, page.id);
+
+  const renamed = (await ben("PUT", `/api/pages/${page.id}`, { title: "Case round", body: "No aliases now.", rev: 1 })).body.page;
+  assert.equal(renamed.slug, "case-round");
+  links = (await read(ben, "recruiting", "timeline")).links;
+  // The old name leads to the page; the alias went with the words that gave it.
+  assert.deepEqual(links["Case interviews"], { branch: "recruiting", slug: "case-round", title: "Case round" });
+  assert.equal(links.Cases, null);
+  assert.equal((await read(ana, "recruiting", "case-interviews")).page.slug, "case-round");
+  assert.deepEqual((await read(ana, "recruiting", "case-round")).linksHere.map((one) => one.slug), ["timeline"]);
+  assert.deepEqual(await ana("GET", "/api/read/recruiting/cases"), refused(404, NO_PAGE));
+  // Someone's draft that claims the same old name does not stand in anyone else's way.
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Private", body: "---\naliases: [Case interviews]\n---", draft: true });
+  assert.equal((await read(ben, "recruiting", "case-interviews")).page.slug, "case-round");
+  assert.equal((await read(ana, "recruiting", "case-interviews")).page.slug, "case-round");
+  // A new page may take the old name, and then the name is that page's.
+  const taken = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Case interviews", body: "A new page." })).body.page;
+  assert.equal((await read(ana, "recruiting", "case-interviews")).page.id, taken.id);
+  // A page cannot be renamed onto another.
+  assert.deepEqual(await ben("PUT", `/api/pages/${page.id}`, { title: "Timeline", body: "x", rev: 2 }), refused(409, "A page with that name is already in this branch. Choose another title."));
+  assert.equal((await read(ana, "recruiting", "case-round")).page.rev, 2);
+});
+
+test("tags are read from a page's words and its properties, the same on the server and in the screens", async () => {
+  const { ana, ben } = start();
+  const body = "---\ntags: [Clients, q4]\ntag: one two\n---\nAbout #Clients/Retail and #q4, not #123, a#b or `#code`.\n\n```\n#fenced\n```\n(#last)";
+  assert.deepEqual(tagsIn(body), ["clients", "q4", "one", "two", "clients/retail", "last"]);
+  assert.deepEqual(aliasesIn("---\naliases:\n  - A\n  - \"B c\"\n---"), ["A", "B c"]);
+  assert.deepEqual(properties("no properties").values, {});
+  await begun(ana, "Retail", body);
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Other", body: "#q4 only" });
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Mine alone", body: "#q4 #secret", draft: true });
+  assert.deepEqual((await read(ben, "recruiting", "retail")).tags, tagsIn(body));
+  const found = async (who, q) => (await who("GET", `/api/search?q=${encodeURIComponent(q)}`)).body.results.map((one) => one.slug).sort();
+  assert.deepEqual(await found(ben, "tag:q4"), ["other", "retail"]);
+  assert.deepEqual(await found(ana, "tag:#q4"), ["mine-alone", "other", "retail"]);
+  // A tag finds the tags nested under it, and words narrow it further.
+  assert.deepEqual(await found(ben, "tag:clients"), ["retail"]);
+  assert.deepEqual(await found(ben, "tag:clients/retail"), ["retail"]);
+  assert.deepEqual(await found(ben, "tag:q4 only"), ["other"]);
+  assert.deepEqual(await found(ben, "tag:q4 branch:~ben"), []);
+  assert.deepEqual(await found(ben, "tag:secret"), []);
+  const tags = (await ben.tool("list_tags")).body.tags;
+  assert.deepEqual(tags.slice(0, 1), [{ tag: "q4", pages: 2 }]);
+  assert.ok(!tags.some((one) => one.tag === "secret"));
+  assert.deepEqual((await ben.tool("list_tags", { tag: "#Q4" })).body.pages.map((one) => one.page).sort(), ["other", "retail"]);
+});
+
+test("the index lists what a person can see, with what links to what, and nothing else", async () => {
+  const { ana, ben, mo } = start();
+  const page = await begun(ana, "Case interviews", "See [[Timeline]] and [[~ana/Notes]]. #hiring");
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Timeline", body: "---\naliases: [Dates]\n---\nDates.", folder: "Plans" });
+  const draft = (await ana("POST", "/api/pages", { branch: "mine", title: "Notes", body: "[[Secret plan]] #private", draft: true })).body.page;
+  const gone = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Old", body: "[[Timeline]]" })).body.page;
+  await mo("POST", `/api/pages/${gone.id}/state`, { archived: true });
+
+  const seen = await index(ben);
+  assert.deepEqual(seen.me, { id: "m-ben", name: "Ben", manager: false });
+  assert.equal(seen.mine, "~ben");
+  assert.deepEqual(seen.pages.map((one) => one.slug).sort(), ["case-interviews", "timeline"]);
+  const timeline = seen.pages.find((one) => one.slug === "timeline");
+  assert.deepEqual(
+    { ...timeline, id: "", at: "" },
+    { id: "", branch: "recruiting", slug: "timeline", title: "Timeline", folder: "Plans", draft: false, locked: false, at: "", by: "Ana", ai: false, tags: [], names: ["dates"] },
+  );
+  assert.deepEqual(seen.pages.find((one) => one.id === page.id).tags, ["hiring"]);
+  assert.deepEqual(seen.links, [[page.id, "", "timeline"], [page.id, "~ana", "notes"]]);
+  assert.deepEqual([seen.marks, seen.more], [[], false]);
+  // Its author sees a draft, its tags and its links. Nobody else does.
+  const hers = await index(ana);
+  assert.ok(hers.pages.some((one) => one.id === draft.id && one.draft && one.tags.includes("private")));
+  assert.ok(hers.links.some((one) => one[0] === draft.id && one[2] === "secret-plan"));
+  assert.ok(!JSON.stringify(seen).includes("secret") && !JSON.stringify(seen).includes(draft.id));
+  assert.ok(!JSON.stringify(await index(mo)).includes(draft.id));
+});
+
+test("a plain mention of a page is found, and linked by whoever may change the page that makes it", async () => {
+  const { ana, ben } = start();
+  const page = await begun(ana, "Case interviews", "---\naliases: [case round]\n---\nHow.");
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Timeline", body: "`case interviews` in code, [[Case interviews|linked]] here." });
+  const plain = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Prep", body: "Before the Case Interviews, read this. Then the case interviews again." })).body.page;
+  const own = (await ana("POST", "/api/pages", { branch: "mine", title: "Diary", body: "Ran a case round today; showcase rounds do not count." })).body.page;
+  await ana("POST", "/api/pages", { branch: "mine", title: "Hidden", body: "case interviews", draft: true });
+
+  const mentions = (await ben("GET", `/api/pages/${page.id}/mentions`)).body.mentions;
+  assert.deepEqual(mentions.map((one) => [one.slug, one.name, one.can]).sort(), [["diary", "case round", false], ["prep", "Case interviews", true]]);
+  assert.match(mentions.find((one) => one.slug === "prep").near, /Before the Case Interviews, read this/);
+
+  assert.deepEqual(await ben("POST", `/api/pages/${page.id}/mentions`, { from: own.id, name: "case round" }), refused(403, NOT_YOURS));
+  const linked = (await ben("POST", `/api/pages/${page.id}/mentions`, { from: plain.id })).body.page;
+  assert.equal(linked.rev, 2);
+  assert.equal((await read(ana, "recruiting", "prep")).page.body, "Before the [[Case interviews|Case Interviews]], read this. Then the case interviews again.");
+  // From another branch the link names the branch, so it leads to the same page.
+  await ana("POST", `/api/pages/${page.id}/mentions`, { from: own.id, name: "case round" });
+  assert.equal((await read(ana, "mine", "diary")).page.body, "Ran a [[recruiting/Case interviews|case round]] today; showcase rounds do not count.");
+  assert.deepEqual((await ben("GET", `/api/pages/${page.id}/mentions`)).body.mentions, []);
+  assert.deepEqual(await ben("POST", `/api/pages/${page.id}/mentions`, { from: own.id }), refused(409, "That page no longer mentions this one in plain words."));
+  assert.deepEqual((await read(ben, "recruiting", "case-interviews")).linksHere.map((one) => one.slug).sort(), ["diary", "prep", "timeline"]);
+});
+
+test("merging adds one page's words to another, puts it away, and keeps its name working", async () => {
+  const { ana, ben, mo } = start();
+  const into = await begun(ana, "Case interviews", "How we run them.");
+  const from = (await ana("POST", "/api/pages", { branch: "recruiting", title: "Case tips", body: "---\ntags: [x]\n---\nBe early." })).body.page;
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Timeline", body: "[[Case tips]]" });
+  // Putting a shared page away is for the people who run the wiki, so merging one is too.
+  assert.deepEqual(await ben("POST", `/api/pages/${from.id}/merge`, { into: into.id }), refused(403, MANAGERS_ONLY));
+  assert.deepEqual(await mo("POST", `/api/pages/${from.id}/merge`, { into: from.id }), refused(400, "Choose another page to merge this one into."));
+  assert.deepEqual(await mo("POST", `/api/pages/${from.id}/merge`, { into: "nope" }), refused(404, NO_PAGE));
+  const merged = (await mo("POST", `/api/pages/${from.id}/merge`, { into: into.id })).body.page;
+  assert.equal(merged.rev, 2);
+  const after = await read(ben, "recruiting", "case-interviews");
+  assert.equal(after.page.body, "How we run them.\n\n## Case tips\n\nBe early.\n");
+  assert.deepEqual(after.linksHere.map((one) => one.slug), ["timeline"]);
+  assert.equal((await read(ben, "recruiting", "case-tips")).page.id, into.id);
+  assert.deepEqual((await read(ben, "recruiting", "timeline")).links["Case tips"], { branch: "recruiting", slug: "case-interviews", title: "Case interviews" });
+  assert.deepEqual(await mo("POST", `/api/pages/${from.id}/merge`, { into: into.id }), refused(403, "This page is archived. Restore it before changing it."));
+});
+
+test("bookmarks are a person's own", async () => {
+  const { ana, ben } = start();
+  const page = await begun(ana);
+  const draft = (await ana("POST", "/api/pages", { branch: "mine", title: "Notes", body: "", draft: true })).body.page;
+  assert.deepEqual((await ben("POST", "/api/marks", { page: page.id })).body.marks, [page.id]);
+  assert.deepEqual((await ben("POST", "/api/marks", { page: page.id })).body.marks, [page.id]);
+  assert.deepEqual((await index(ben)).marks, [page.id]);
+  assert.deepEqual((await index(ana)).marks, []);
+  assert.deepEqual(await ben("POST", "/api/marks", { page: draft.id }), refused(404, NO_PAGE));
+  assert.deepEqual((await ben("POST", "/api/marks", { page: page.id, on: false })).body.marks, []);
+});
+
+test("a member's AI sees a page's links and tags, and files a page in a folder", async () => {
+  const { ana, ben } = start();
+  await begun(ana, "Case interviews", "See [[Timeline]] and [[Nothing yet]]. #hiring");
+  await ana("POST", "/api/pages", { branch: "recruiting", title: "Timeline", body: "After [[Case interviews]]." });
+  const links = (await ben.tool("page_links", { branch: "recruiting", page: "case-interviews" })).body;
+  assert.deepEqual(links.tags, ["hiring"]);
+  assert.deepEqual(links.linkedFrom, [{ branch: "recruiting", page: "timeline", title: "Timeline" }]);
+  assert.deepEqual(links.linksTo, [{ written: "Timeline", branch: "recruiting", page: "timeline", title: "Timeline" }, { written: "Nothing yet", missing: true }]);
+  const made = (await ben.tool("write_page", { branch: "recruiting", title: "Offers", text: "x", folder: "Guides" })).body.saved;
+  assert.equal(made.folder, "Guides");
+  assert.equal((await ben.tool("write_page", { branch: "recruiting", page: "offers", text: "y", rev: 1, folder: "Guides/Hiring" })).body.saved.folder, "Guides/Hiring");
+  assert.equal((await read(ana, "recruiting", "offers")).page.folder, "Guides/Hiring");
+  assert.deepEqual(await ben.tool("write_page", { branch: "recruiting", title: "Bad", text: "", folder: "a/b/c/d/e" }), refused(400, BAD_FOLDER));
 });

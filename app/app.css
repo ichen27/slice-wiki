@@ -1,227 +1,621 @@
-/* The wiki's own layout, on top of Slice OS's look. Cards, buttons, fields and type are the
-   kit's; this file draws a page's words, the three columns a page is read in, the editor, and
-   the rows pages are listed in. */
+/* Slice Wiki. Laid out as Obsidian lays out its own window: a ribbon, a pane each side, tabs,
+   and the page taking the room that is left. Two looks, light and dark; the kit's own colours
+   are set here too, so its buttons and pop-ups match whichever is chosen. */
 
-.wk-soft {
-  color: var(--muted);
-  font-size: 13px;
+:root {
+  --wk-bg: #ffffff;
+  --wk-bg2: #f6f6f6;
+  --wk-line: #e3e3e3;
+  --wk-text: #222222;
+  --wk-soft: #5c5c5c;
+  --wk-faint: #8f8f8f;
+  --wk-accent: #6c47d9;
+  --wk-accent-soft: rgba(108, 71, 217, 0.1);
+  --wk-on: rgba(0, 0, 0, 0.075);
+  --wk-over: rgba(0, 0, 0, 0.045);
+  --wk-mark: rgba(255, 208, 0, 0.4);
+  --wk-raised: #ffffff;
+  --wk-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 28px -6px rgba(0, 0, 0, 0.22);
+  --wk-graph-line: #cfcfcf;
+  --wk-graph-node: #707070;
+  --wk-graph-tag: #3f9b5b;
+  --wk-graph-missing: #c2c2c2;
+  --wk-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --wk-top: 0px;
+  --accent: var(--wk-accent);
+  --accent-hover: #5635b8;
+  --canvas: var(--wk-bg2);
 }
-.wk-quiet {
+:root[data-wk-theme="dark"] {
+  color-scheme: dark;
+  --wk-bg: #1e1e1e;
+  --wk-bg2: #262626;
+  --wk-line: #363636;
+  --wk-text: #dadada;
+  --wk-soft: #b3b3b3;
+  --wk-faint: #8a8a8a;
+  --wk-accent: #a88bfa;
+  --wk-accent-soft: rgba(168, 139, 250, 0.16);
+  --wk-on: rgba(255, 255, 255, 0.1);
+  --wk-over: rgba(255, 255, 255, 0.06);
+  --wk-mark: rgba(255, 208, 0, 0.32);
+  --wk-raised: #2b2b2b;
+  --wk-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 32px -6px rgba(0, 0, 0, 0.7);
+  --wk-graph-line: #4a4a4a;
+  --wk-graph-node: #9a9a9a;
+  --wk-graph-tag: #5fbf7d;
+  --wk-graph-missing: #555555;
+  --ink: #dadada;
+  --ink-soft: #c4c4c4;
+  --muted: #a6a6a6;
+  --label: #a6a6a6;
+  --accent-hover: #c3affc;
+  --surface: #2b2b2b;
+  --line: #363636;
+  --canvas-line: #363636;
+  --field-line: #4d4d4d;
+  --selected: #363636;
+  --hover: rgba(255, 255, 255, 0.07);
+  --chip: rgba(255, 255, 255, 0.09);
+  --pressed: #404040;
+  --card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --lift-shadow: var(--wk-shadow);
+}
+:root[data-wk-theme="dark"] .kit-button-primary {
+  color: #1e1e1e;
+}
+:root[data-wk-theme="dark"] .kit-button-primary:hover:not(:disabled) {
+  border-color: #ffffff;
+  background: #ffffff;
+}
+:root[data-wk-theme="dark"] .kit-button-secondary {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+:root[data-wk-theme="dark"] .kit-field input,
+:root[data-wk-theme="dark"] .kit-field select,
+:root[data-wk-theme="dark"] .kit-field textarea {
+  background: #1e1e1e;
+}
+:root[data-wk-theme="dark"] .kit-notice-error {
+  background: #47221a;
+  color: #ffc9b8;
+}
+:root[data-wk-theme="dark"] ::selection {
+  background: rgba(168, 139, 250, 0.4);
+}
+html,
+body {
+  overflow: hidden;
+  background: var(--wk-bg2);
+}
+
+/* At the app's own address the kit draws the app's bar down the side. Here it is one slim
+   strip along the top, so the workspace keeps the window. Inside Slice OS there is no bar. */
+.kit-frame:not(.kit-frame-bare) {
+  --wk-top: 36px;
+  display: block;
+  min-height: 0;
+}
+.kit-frame > .kit-bar {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  height: 36px;
+  padding: 0 12px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--wk-line);
+  background: var(--wk-bg2);
+}
+.kit-bar .kit-bar-head {
+  flex: 1;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.kit-bar .kit-bar-head img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+.kit-bar nav {
+  display: none;
+}
+.kit-bar .kit-bar-foot {
+  flex-direction: row;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.kit-bar .kit-bar-foot .kit-bar-link {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kit-bar .kit-bar-about {
+  min-height: 0;
+}
+
+/* ---- the workspace ---- */
+.wk-app {
+  display: flex;
+  height: calc(100svh - var(--wk-top));
+  overflow: hidden;
+  background: var(--wk-bg);
+  color: var(--wk-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wk-icon {
+  flex: none;
+  display: block;
+}
+.wk-ib {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wk-soft);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wk-ib:hover {
+  background: var(--wk-over);
+  color: var(--wk-text);
+}
+.wk-ib.wk-on {
+  background: var(--wk-on);
+  color: var(--wk-text);
+}
+.wk-ib:focus-visible,
+.wk-row:focus-visible,
+.wk-row-toggle:focus-visible,
+.wk-tab-name:focus-visible,
+.wk-textbutton:focus-visible {
+  outline: 2px solid var(--wk-accent);
+  outline-offset: -2px;
+}
+.wk-ribbon {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 44px;
+  padding: 6px 0 8px;
+  border-right: 1px solid var(--wk-line);
+  background: var(--wk-bg2);
+}
+.wk-ribbon-gap,
+.wk-tabs-gap {
+  flex: 1;
+}
+.wk-left,
+.wk-right {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 60vw;
+  background: var(--wk-bg2);
+}
+.wk-left {
+  border-right: 1px solid var(--wk-line);
+}
+.wk-right {
+  border-left: 1px solid var(--wk-line);
+}
+.wk-resizer {
+  flex: none;
+  position: relative;
+  z-index: 3;
+  width: 7px;
+  margin: 0 -4px;
+  cursor: col-resize;
+}
+.wk-resizer:hover,
+.wk-dragging .wk-resizer:active {
+  background: var(--wk-accent);
+  opacity: 0.5;
+}
+.wk-dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+.wk-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--wk-bg);
+}
+
+/* ---- tabs ---- */
+.wk-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--wk-line);
+  background: var(--wk-bg2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wk-tab {
+  flex: 0 1 190px;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  min-width: 64px;
+  height: 33px;
+  padding: 0 2px 0 4px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--wk-soft);
+}
+.wk-tab:hover {
+  background: var(--wk-over);
+}
+.wk-tab-on,
+.wk-tab-on:hover {
+  margin-bottom: -1px;
+  height: 34px;
+  border-color: var(--wk-line);
+  background: var(--wk-bg);
+  color: var(--wk-text);
+}
+.wk-tab-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.wk-tab .wk-ib {
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+}
+.wk-tab:hover .wk-ib,
+.wk-tab-on .wk-ib,
+.wk-tab .wk-ib:focus-visible {
+  opacity: 1;
+}
+.wk-stage {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.wk-view {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.wk-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 26px;
+  padding: 0 12px;
+  border-top: 1px solid var(--wk-line);
+  background: var(--wk-bg2);
+  color: var(--wk-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.wk-status-bad {
+  color: #c0392b;
+}
+
+/* ---- the row above a page ---- */
+.wk-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+}
+.wk-bar-move,
+.wk-bar-tools {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.wk-bar-tools {
+  justify-content: flex-end;
+}
+.wk-crumbs {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--wk-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wk-crumb {
   color: inherit;
   text-decoration: none;
 }
-.wk-quiet:hover {
-  color: var(--ink);
+a.wk-crumb:hover {
+  color: var(--wk-text);
   text-decoration: underline;
-  text-underline-offset: 3px;
 }
-.kit-page p.wk-lede {
-  max-width: 68ch;
-  color: var(--ink-soft);
+.wk-crumb + .wk-crumb::before {
+  content: "/";
+  margin: 0 7px;
+  color: var(--wk-faint);
+}
+.wk-crumb-here {
+  color: var(--wk-text);
+}
+.wk-menu-holder {
+  position: relative;
+  display: inline-flex;
+}
+.wk-menu,
+.wk-offer {
+  position: absolute;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--wk-raised);
+  box-shadow: var(--wk-shadow);
+}
+.wk-menu {
+  top: 34px;
+  right: 0;
+  min-width: 210px;
+}
+.wk-offer {
+  min-width: 240px;
+  max-width: 340px;
+  max-height: 264px;
+  overflow-y: auto;
+}
+.wk-menu button,
+.wk-offer button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--wk-text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.wk-menu button:hover,
+.wk-offer button:hover,
+.wk-offer .wk-offer-on {
+  background: var(--wk-on);
+}
+
+/* ---- the page ---- */
+.wk-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.wk-note {
+  width: 100%;
+  max-width: 764px;
+  margin: 0 auto;
+  padding: 12px 32px 120px;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.wk-said {
+  padding: 0 16px 8px;
+}
+.wk-title {
+  margin: 8px 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.wk-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 22px;
+  color: var(--wk-soft);
+  font-size: 13px;
+}
+.wk-soft {
+  color: var(--wk-soft);
+}
+.wk-small {
+  font-size: 12px;
+}
+.wk-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--wk-on);
+  color: var(--wk-soft);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.wk-textbutton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wk-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.wk-textbutton:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.wk-textbutton:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .wk-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
-.wk-plain {
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  text-align: left;
-}
-
-/* Search: one field and its button. */
-.wk-find {
-  display: flex;
-  gap: 8px;
-  max-width: 640px;
-  margin: 0 0 20px;
-}
-.wk-find input {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: var(--control);
-  padding: 0 14px;
-  border: 1px solid var(--field-line);
-  border-radius: 10px;
-  background: white;
-}
-
-/* Pages, one to a row. */
-.wk-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.wk-rows li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 11px 0;
-  border-top: 1px solid var(--line);
-}
-.wk-rows li:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.wk-rows li:last-child {
-  padding-bottom: 0;
-}
-.wk-row-title {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin: 16px 0;
 }
-.wk-row-link {
-  color: var(--ink);
+.wk-h3 {
+  margin: 28px 0 6px;
   font-size: 15px;
   font-weight: 600;
-  text-decoration: none;
-  overflow-wrap: anywhere;
 }
-.wk-row-link:hover {
-  color: var(--accent);
-}
-.wk-near {
-  color: var(--ink-soft);
-  font-size: 13.5px;
-  overflow-wrap: anywhere;
-}
-
-/* Branches, as cards. */
-.wk-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-.wk-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: var(--canvas);
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.wk-card:hover {
-  background: var(--pressed);
-}
-.wk-clip {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.wk-sub {
-  margin: 20px 0 10px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* A page being read: the branch's pages, the page, and what is on it and links to it. */
-.kit-page p.wk-crumbs {
-  margin: -12px 0 18px;
-  font-size: 13px;
-}
-.wk-read {
-  display: grid;
-  grid-template-columns: 208px minmax(0, 1fr) 208px;
-  align-items: start;
-  gap: 24px;
-}
-.wk-article {
-  min-width: 0;
-  min-height: 55vh;
-  padding: 32px clamp(20px, 4vw, 56px) 48px;
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--card-shadow);
-}
-.wk-side {
-  position: sticky;
-  top: 16px;
-  max-height: calc(100svh - 32px);
-  overflow-y: auto;
-  font-size: 13.5px;
-}
-.wk-side ul {
-  list-style: none;
-  margin: 0 0 18px;
+.wk-pagelist {
+  margin: 4px 0 8px;
   padding: 0;
+  list-style: none;
 }
-.wk-side-title {
-  display: block;
-  margin: 0 0 6px;
-  padding: 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  text-decoration: none;
-}
-.kit-page .wk-side p {
-  margin: 0 0 12px;
-  padding: 0 8px;
-}
-.kit-page .wk-side p.wk-side-title {
-  margin: 0 0 6px;
-}
-.wk-side-link {
-  display: block;
-  padding: 5px 8px;
-  border-radius: 8px;
-  color: var(--ink-soft);
-  line-height: 1.35;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.wk-side-link:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.wk-here {
-  background: var(--surface);
-  box-shadow: var(--card-shadow);
-  color: var(--ink);
-  font-weight: 600;
-}
-.wk-add {
-  color: var(--muted);
-}
-.wk-side-actions {
+.wk-pagelist li {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 8px;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--wk-line);
+}
+.wk-pagelist .wk-soft {
+  margin-left: auto;
+  font-size: 12.5px;
+}
+.wk-start {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.wk-start button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wk-accent);
+  font-size: 15px;
+  cursor: pointer;
+}
+.wk-start button:hover {
+  background: var(--wk-over);
+}
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--wk-line);
+  border-radius: 5px;
+  background: var(--wk-bg2);
+  color: var(--wk-soft);
+  font-family: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.wk-keys {
+  margin: 0 0 8px;
+}
+.wk-keys div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.wk-keys-wide div {
+  grid-template-columns: 1fr 1fr;
+}
+.wk-keys dd {
+  margin: 0;
+  color: var(--muted);
+}
+.wk-keys code {
+  font-family: var(--wk-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.wk-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-versions li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.wk-version {
+  max-height: 52vh;
+  margin: 12px 0;
+  padding: 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: auto;
 }
 
-/* A page's words. */
+/* ---- what a page's Markdown becomes ---- */
 .wk-prose {
-  max-width: 74ch;
-  font-size: 15.5px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .wk-prose > :first-child {
   margin-top: 0;
 }
-.wk-prose > :last-child {
-  margin-bottom: 0;
-}
-.kit-page .wk-prose p,
-.wk-prose p {
+.wk-prose p,
+.wk-prose ul,
+.wk-prose ol,
+.wk-prose blockquote,
+.wk-prose pre,
+.wk-table {
   margin: 0 0 1em;
 }
 .wk-prose h2,
@@ -229,108 +623,106 @@
 .wk-prose h4,
 .wk-prose h5,
 .wk-prose h6 {
-  margin: 1.7em 0 0.55em;
-  font-weight: 600;
+  margin: 1.5em 0 0.5em;
+  font-weight: 650;
   line-height: 1.3;
   letter-spacing: -0.01em;
-  scroll-margin-top: 16px;
+  scroll-margin-top: 12px;
 }
 .wk-prose .wk-h1 {
-  font-size: 1.5em;
-  letter-spacing: -0.02em;
+  font-size: 1.6em;
 }
 .wk-prose .wk-h2 {
-  font-size: 1.25em;
+  font-size: 1.35em;
 }
 .wk-prose .wk-h3 {
-  font-size: 1.08em;
+  font-size: 1.17em;
 }
-.wk-prose .wk-h4,
+.wk-prose .wk-h4 {
+  font-size: 1.05em;
+}
 .wk-prose .wk-h5,
 .wk-prose .wk-h6 {
-  font-size: 1em;
-  color: var(--ink-soft);
+  font-size: 0.95em;
+  color: var(--wk-soft);
 }
 .wk-prose ul,
 .wk-prose ol {
-  margin: 0 0 1em;
-  padding-left: 1.5em;
-}
-.wk-prose li {
-  margin: 0.2em 0;
+  padding-left: 1.6em;
 }
 .wk-prose li > ul,
 .wk-prose li > ol {
-  margin: 0.2em 0;
+  margin-bottom: 0;
 }
-.wk-prose li.wk-task {
+.wk-prose li::marker {
+  color: var(--wk-faint);
+}
+.wk-task {
   list-style: none;
-  margin-left: -1.4em;
 }
-.wk-prose li.wk-task > input {
-  margin: 0 0.5em 0 0;
-  vertical-align: -1px;
+.wk-task > input {
+  width: 15px;
+  height: 15px;
+  margin: 0 8px 0 -23px;
+  vertical-align: -2px;
+  accent-color: var(--wk-accent);
+}
+.wk-link {
+  color: var(--wk-accent);
+  text-decoration: none;
+}
+.wk-link:hover {
+  text-decoration: underline;
+}
+.wk-outside {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--wk-accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.wk-missing,
+.wk-result.wk-missing .wk-result-title {
+  opacity: 0.62;
 }
 .wk-prose blockquote {
-  margin: 0 0 1em;
-  padding: 2px 0 2px 16px;
-  border-left: 3px solid var(--field-line);
-  color: var(--ink-soft);
+  padding: 0 0 0 16px;
+  border-left: 2px solid var(--wk-accent);
+  color: var(--wk-soft);
 }
-.wk-prose blockquote > :last-child {
+.wk-prose blockquote > :last-child,
+.wk-callout-body > :last-child {
   margin-bottom: 0;
 }
 .wk-prose hr {
-  margin: 1.8em 0;
+  margin: 2em 0;
   border: 0;
-  border-top: 1px solid var(--canvas-line);
+  border-top: 1px solid var(--wk-line);
 }
 .wk-prose code,
-.wk-words,
-.wk-meta pre {
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+.wk-code {
+  font-family: var(--wk-mono);
+  font-size: 0.86em;
 }
-.wk-prose code {
-  padding: 0.12em 0.35em;
-  border-radius: 5px;
-  background: var(--chip);
-  font-size: 0.88em;
+.wk-prose :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--wk-on);
 }
-.wk-prose pre.wk-code {
-  margin: 0 0 1em;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: var(--canvas);
-  line-height: 1.55;
+.wk-code {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--wk-bg2);
+  line-height: 1.5;
   overflow-x: auto;
 }
-.wk-prose pre.wk-code code {
-  padding: 0;
-  background: none;
-  white-space: pre;
-  overflow-wrap: normal;
+.wk-code code {
+  font-size: 1em;
 }
-.wk-link {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  text-underline-offset: 3px;
-}
-.wk-link:hover {
-  color: var(--accent-hover);
-  text-decoration-color: currentColor;
-}
-/* A page nobody has written yet. */
-.wk-missing {
-  color: var(--muted);
-  text-decoration-style: dotted;
-  text-decoration-color: currentColor;
-}
-.wk-picture {
-  color: var(--muted);
+.wk-prose mark {
+  padding: 1px 0;
+  background: var(--wk-mark);
+  color: inherit;
 }
 .wk-table {
-  margin: 0 0 1em;
   overflow-x: auto;
 }
 .wk-table table {
@@ -339,184 +731,809 @@
 }
 .wk-table th,
 .wk-table td {
-  padding: 7px 12px;
-  border: 1px solid var(--canvas-line);
-  text-align: left;
+  padding: 6px 12px;
+  border: 1px solid var(--wk-line);
   vertical-align: top;
 }
 .wk-table th {
-  background: var(--canvas);
+  background: var(--wk-bg2);
   font-weight: 600;
 }
-.wk-meta {
-  margin: 0 0 1em;
-  color: var(--muted);
-  font-size: 13px;
-}
-.wk-meta summary {
+.wk-tag {
+  padding: 1px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--wk-accent-soft);
+  color: var(--wk-accent);
+  font: inherit;
+  font-size: 0.86em;
   cursor: pointer;
 }
-.wk-meta pre {
-  margin: 8px 0 0;
-  white-space: pre-wrap;
+.wk-tag:hover {
+  text-decoration: underline;
 }
-
-/* The editor: what is typed, and how it will read. */
-.wk-head-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 0 16px;
-}
-.wk-head-fields .kit-field {
-  max-width: none;
-}
-.wk-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  height: max(420px, calc(100svh - 300px));
-  margin: 0 0 12px;
-}
-.wk-editor-tabs {
-  display: none;
-}
-.wk-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-.wk-marks {
+.wk-note-tags {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+  margin: 2em 0 0;
+}
+.wk-picture {
+  color: var(--wk-soft);
+  font-size: 0.9em;
+}
+.wk-callout {
+  --c: 8, 109, 221;
+  margin: 0 0 1em;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(var(--c), 0.1);
+}
+.wk-callout[data-kind="abstract"],
+.wk-callout[data-kind="tip"] {
+  --c: 0, 160, 160;
+}
+.wk-callout[data-kind="success"] {
+  --c: 8, 165, 72;
+}
+.wk-callout[data-kind="question"],
+.wk-callout[data-kind="warning"] {
+  --c: 224, 110, 0;
+}
+.wk-callout[data-kind="failure"],
+.wk-callout[data-kind="danger"],
+.wk-callout[data-kind="bug"] {
+  --c: 226, 52, 72;
+}
+.wk-callout[data-kind="example"] {
+  --c: 120, 82, 238;
+}
+.wk-callout[data-kind="quote"] {
+  --c: 140, 140, 140;
+}
+.wk-callout-title {
+  color: rgb(var(--c));
+  font-weight: 650;
+}
+.wk-callout > summary {
+  cursor: pointer;
+}
+.wk-callout > summary::marker {
+  color: rgb(var(--c));
+}
+.wk-callout-body {
+  margin-top: 6px;
+}
+.wk-embed {
+  margin: 0 0 1em;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--wk-accent);
+}
+.wk-embed-title {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--wk-text);
+  font-weight: 650;
+  text-decoration: none;
+}
+.wk-embed-title:hover {
+  color: var(--wk-accent);
+}
+.wk-embed-none {
+  border-left-color: var(--wk-line);
+}
+.wk-footnotes {
+  margin-top: 2.5em;
+  padding-top: 1em;
+  border-top: 1px solid var(--wk-line);
+  color: var(--wk-soft);
+  font-size: 0.875em;
+}
+.wk-props {
+  margin: 0 0 1.4em;
+  padding: 8px 14px;
+  border: 1px solid var(--wk-line);
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+.wk-props summary {
+  color: var(--wk-soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+.wk-props dl {
+  margin: 6px 0 2px;
+}
+.wk-props dl > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 4px 0;
+}
+.wk-props dt {
+  color: var(--wk-soft);
+  overflow-wrap: anywhere;
+}
+.wk-props dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wk-chip {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--wk-on);
+}
+.wk-nothing {
+  padding-top: 24px;
+}
+
+/* ---- writing ---- */
+.wk-note-editing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+}
+.wk-note-editing > .kit-notice {
+  margin: 0 16px 8px;
+  font-size: 14px;
+}
+.wk-title-input {
+  flex: none;
+  width: 100%;
+  padding: 6px max(24px, calc((100% - 700px) / 2));
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--wk-text);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.wk-note-editing:has(.wk-editor-split) .wk-title-input {
+  padding-inline: 24px;
+}
+.wk-where {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding: 2px max(24px, calc((100% - 700px) / 2)) 10px;
+}
+.wk-note-editing:has(.wk-editor-split) .wk-where {
+  padding-inline: 24px;
+}
+.wk-where label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--wk-soft);
+  font-size: 13px;
+}
+.wk-where select,
+.wk-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  background: var(--wk-bg);
+  color: var(--wk-text);
+  font-size: 13px;
+}
+.wk-where select,
+.wk-where .wk-input {
+  width: 180px;
+}
+.wk-input:focus-visible,
+.wk-where select:focus-visible {
+  outline: 2px solid var(--wk-accent);
+  outline-offset: -1px;
+}
+.wk-editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.wk-marks {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 2px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 5px 10px;
+  border-top: 1px solid var(--wk-line);
+  border-bottom: 1px solid var(--wk-line);
+  background: var(--wk-bg2);
 }
 .wk-mark {
-  min-width: 32px;
-  min-height: 30px;
-  padding: 0 9px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 5px;
   background: none;
-  color: var(--ink-soft);
-  font-size: 12.5px;
+  color: var(--wk-soft);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 .wk-mark:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--wk-on);
+  color: var(--wk-text);
+}
+.wk-marks-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.wk-marks .kit-button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+}
+.wk-why {
+  width: 190px;
+}
+.wk-editor-panes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+.wk-editor-split .wk-editor-panes {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.wk-write {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .wk-words {
-  flex: 1 1 auto;
+  flex: 1;
   width: 100%;
   min-height: 0;
-  padding: 18px 20px;
+  padding: 16px max(24px, calc((100% - 700px) / 2)) 40vh;
   border: 0;
-  background: none;
-  font-size: 13.5px;
-  line-height: 1.65;
+  outline: 0;
   resize: none;
-  tab-size: 2;
+  background: none;
+  color: var(--wk-text);
+  font-family: var(--wk-mono);
+  font-size: 14.5px;
+  line-height: 1.65;
 }
-.wk-words:focus-visible {
-  outline: none;
+.wk-editor-split .wk-words {
+  padding-inline: 24px;
 }
-.wk-pane-write:focus-within {
-  box-shadow:
-    var(--card-shadow),
-    0 0 0 2px var(--accent);
-}
-.kit-page p.wk-count,
-.kit-page p.wk-pane-title {
+.wk-count {
   margin: 0;
-  padding: 8px 20px;
-  color: var(--muted);
+  padding: 6px 24px;
+  font-size: 12.5px;
+}
+.wk-over {
+  background: #fdebe3;
+  color: #7a2c06;
+}
+.wk-preview {
+  min-height: 0;
+  padding: 16px 28px 80px;
+  border-left: 1px solid var(--wk-line);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-y: auto;
+}
+.wk-pane-title {
+  margin: 0 0 12px;
+  color: var(--wk-soft);
   font-size: 12px;
-}
-.kit-page p.wk-count {
-  border-top: 1px solid var(--line);
-}
-.kit-page p.wk-pane-title {
-  border-bottom: 1px solid var(--line);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.kit-page p.wk-over {
-  color: #7a2c06;
-  font-weight: 600;
+
+/* ---- the panes ---- */
+.wk-pane-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 40px;
+  border-bottom: 1px solid var(--wk-line);
 }
-.wk-preview {
-  flex: 1 1 auto;
+.wk-pane-body {
+  flex: 1;
   min-height: 0;
-  padding: 20px 24px 28px;
+  padding: 8px 6px 24px;
   overflow-y: auto;
 }
-/* One version of a page, in the history dialog. */
-.wk-version {
-  max-height: 50vh;
-  margin: 0 0 4px;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: var(--canvas);
-  overflow-y: auto;
+.wk-pane-graph {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
 }
-.wk-version .wk-prose {
-  font-size: 14.5px;
+.wk-pane-tools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.wk-pane-head {
+  margin: 14px 8px 4px;
+  color: var(--wk-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.wk-pane-head:first-child {
+  margin-top: 4px;
+}
+.wk-pane-note {
+  margin: 8px;
+  color: var(--wk-soft);
+  font-size: 12.5px;
+}
+.wk-pane-body > .wk-textbutton {
+  margin: 4px 8px;
+  font-size: 12.5px;
+  text-align: left;
+}
+.wk-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--wk-soft);
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.wk-row:hover {
+  background: var(--wk-over);
+  color: var(--wk-text);
+}
+.wk-row-on,
+.wk-row-on:hover {
+  background: var(--wk-on);
+  color: var(--wk-text);
+}
+.wk-row-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wk-row-folder {
+  padding-right: 2px;
+  color: var(--wk-text);
+  cursor: default;
+}
+.wk-row-toggle {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-row-folder .wk-ib,
+.wk-mark-row .wk-ib {
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+}
+.wk-row-folder:hover .wk-ib,
+.wk-mark-row:hover .wk-ib,
+.wk-row-folder .wk-ib:focus-visible,
+.wk-mark-row .wk-ib:focus-visible {
+  opacity: 1;
+}
+.wk-row-over {
+  outline: 2px solid var(--wk-accent);
+  outline-offset: -2px;
+}
+.wk-row-none {
+  min-height: 24px;
+  color: var(--wk-faint);
+  font-size: 12px;
+  line-height: 24px;
+}
+.wk-row-count {
+  flex: none;
+  color: var(--wk-faint);
+  font-size: 11.5px;
+}
+.wk-mark-row {
+  display: flex;
+  align-items: center;
+}
+.wk-mark-row .wk-row {
+  flex: 1;
+  min-width: 0;
+}
+.wk-search .wk-input {
+  margin: 2px 2px 4px;
+  width: calc(100% - 4px);
+}
+.wk-results {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-result {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--wk-text);
+  text-decoration: none;
+}
+.wk-result:hover {
+  background: var(--wk-over);
+}
+.wk-result-title {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.wk-result-where {
+  color: var(--wk-faint);
+  font-size: 11.5px;
+}
+.wk-result-near {
+  display: block;
+  margin-top: 2px;
+  color: var(--wk-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.wk-mention {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.wk-mention .wk-result {
+  flex: 1;
+  min-width: 0;
+}
+.wk-mention .wk-textbutton {
+  flex: none;
+  margin: 6px 8px 0 0;
+  font-size: 12.5px;
 }
 
-@media (max-width: 1240px) {
-  /* The outline and links move under the page. */
-  .wk-read {
-    grid-template-columns: 208px minmax(0, 1fr);
+/* ---- the boxes that open over the workspace ---- */
+.wk-box-back {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 11vh 12px 0;
+  background: rgba(0, 0, 0, 0.28);
+}
+.wk-box {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: 72vh;
+  border-radius: 12px;
+  background: var(--wk-raised);
+  box-shadow: var(--wk-shadow);
+  color: var(--wk-text);
+  overflow: hidden;
+}
+.wk-box-input {
+  flex: none;
+  height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-bottom: 1px solid var(--wk-line);
+  outline: 0;
+  background: none;
+  font-size: 16px;
+}
+.wk-box-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+.wk-box-list button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wk-text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.wk-box-list .wk-box-on {
+  background: var(--wk-on);
+}
+.wk-box-hint {
+  flex: none;
+  color: var(--wk-faint);
+  font-size: 12px;
+}
+.wk-box-none {
+  padding: 10px 12px;
+  color: var(--wk-soft);
+}
+.wk-box-foot {
+  flex: none;
+  margin: 0;
+  padding: 7px 16px;
+  border-top: 1px solid var(--wk-line);
+  color: var(--wk-faint);
+  font-size: 11.5px;
+}
+.wk-hover {
+  position: fixed;
+  z-index: 40;
+  width: 400px;
+  max-width: calc(100vw - 16px);
+  max-height: 290px;
+  padding: 12px 18px 0;
+  border-radius: 10px;
+  background: var(--wk-raised);
+  box-shadow: var(--wk-shadow);
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow: hidden;
+}
+.wk-hover::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 36px;
+  background: linear-gradient(transparent, var(--wk-raised));
+  pointer-events: none;
+}
+.wk-hover-title {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* ---- the graph ---- */
+.wk-graph-full {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.wk-graph {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.wk-graph-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.wk-graph-none {
+  position: absolute;
+  inset: 42% 16px auto;
+  margin: 0;
+  color: var(--wk-soft);
+  text-align: center;
+  pointer-events: none;
+}
+.wk-graph-tools,
+.wk-graph-depth,
+.wk-graph-panel {
+  position: absolute;
+  border-radius: 8px;
+  background: var(--wk-raised);
+  box-shadow: var(--wk-shadow);
+}
+.wk-graph-tools {
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+}
+.wk-graph-count {
+  padding: 0 8px;
+  color: var(--wk-soft);
+  font-size: 12px;
+}
+.wk-graph-depth {
+  left: 8px;
+  bottom: 8px;
+  padding: 4px 10px;
+}
+.wk-graph-panel {
+  top: 48px;
+  right: 8px;
+  width: 256px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 58px);
+  padding: 6px 12px 10px;
+  font-size: 12.5px;
+  overflow-y: auto;
+}
+.wk-graph-panel summary {
+  padding: 6px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wk-graph-panel details {
+  border-bottom: 1px solid var(--wk-line);
+  padding-bottom: 6px;
+}
+.wk-graph-panel > .wk-textbutton {
+  margin-top: 8px;
+}
+.wk-slider,
+.wk-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--wk-soft);
+}
+.wk-slider span {
+  flex: 1;
+}
+.wk-slider input {
+  width: 110px;
+  accent-color: var(--wk-accent);
+}
+.wk-check input {
+  accent-color: var(--wk-accent);
+}
+.wk-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+}
+.wk-group input[type="color"] {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* ---- a phone: the ribbon runs along the bottom and the panes slide over the page ---- */
+.wk-shade {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+}
+.wk-narrow {
+  flex-direction: column;
+}
+.wk-narrow .wk-main {
+  order: 1;
+}
+.wk-narrow .wk-ribbon {
+  order: 2;
+  flex-direction: row;
+  justify-content: space-around;
+  width: 100%;
+  height: 48px;
+  padding: 0 4px;
+  border-top: 1px solid var(--wk-line);
+  border-right: 0;
+}
+.wk-narrow .wk-ribbon .wk-ib {
+  width: 34px;
+  height: 40px;
+}
+.wk-narrow .wk-ribbon-gap {
+  display: none;
+}
+.wk-narrow .wk-left,
+.wk-narrow .wk-right {
+  position: fixed;
+  z-index: 31;
+  top: var(--wk-top);
+  bottom: 48px;
+  width: min(86vw, 340px) !important;
+  max-width: none;
+  box-shadow: var(--wk-shadow);
+}
+.wk-narrow .wk-left {
+  left: 0;
+}
+.wk-narrow .wk-right {
+  right: 0;
+}
+.wk-narrow .wk-note {
+  padding: 8px 18px 96px;
+}
+.wk-narrow .wk-title {
+  font-size: 26px;
+}
+.wk-narrow .wk-row {
+  min-height: 34px;
+}
+.wk-narrow .wk-editor-split .wk-editor-panes {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+.wk-narrow .wk-preview {
+  border-top: 1px solid var(--wk-line);
+  border-left: 0;
+}
+.wk-narrow .wk-why {
+  display: none;
+}
+.wk-narrow .wk-status span:nth-last-child(1) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .kit-frame > .kit-bar {
+    display: flex;
+    padding: 0 12px;
   }
-  .wk-aside {
-    grid-column: 2;
-    position: static;
-    max-height: none;
+  .kit-bar .kit-bar-about {
+    font-size: 12px;
   }
 }
-@media (max-width: 900px) {
-  .wk-read {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+@media (prefers-reduced-motion: no-preference) {
+  .wk-box,
+  .wk-hover {
+    animation: wk-in 90ms ease-out;
   }
-  .wk-article {
-    order: -1;
-    min-height: 0;
-    padding: 22px 18px 28px;
-  }
-  .wk-aside {
-    grid-column: 1;
-  }
-  .wk-side {
-    position: static;
-    max-height: none;
-  }
-  .wk-head-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* Writing and the preview take turns. */
-  .wk-editor {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    height: max(380px, calc(100svh - 330px));
-  }
-  .wk-editor-tabs {
-    display: block;
-  }
-  .wk-editor[data-side="write"] .wk-pane-preview,
-  .wk-editor[data-side="preview"] .wk-pane-write {
-    display: none;
-  }
-  .wk-pane-title {
-    display: none;
+}
+@keyframes wk-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 }
