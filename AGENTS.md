@@ -34,6 +34,8 @@ Repository: <https://github.com/ichen27/slice-wiki> (public, MIT). A member app 
 - **The local database refuses a statement with more than 100 values,** as Slice OS's does, so a test catches it. Links are written thirty to a statement.
 - **Where a link leads is decided twice:** in `server.ts` (`linksOut`, `linksHere`) and in `parts/derive.js` for the browser. The same page's own name in its own branch, then an alias or old name, then the page of that name changed last in any branch. Change both together.
 - **The kit draws a bare frame inside Slice OS only when the app lists at most one section.** That is what gives the workspace the whole frame. Adding a second section brings back Slice OS's side bar.
+- **Slice OS refuses an app whose tool description is over 600 characters,** or that has more than 12 tools. `scripts/app-files.mjs` checks both, since preview 2 was first refused for a 664-character `write_page`.
+- **The first requests after the code starts can arrive together.** Preview 2's first load at Slice OS failed on one request while another added the `folder` column. `ready()` now shares one run per database, and a column another copy just added counts as added. The local database runs a batch in one step, as D1 does, so tests can send requests at once.
 - **`app.css` overrides the kit's colours for the dark look** under `html[data-wk-theme="dark"]`, so the kit's buttons and dialogs follow. Check both looks after changing either.
 
 ## Setup and checks
@@ -77,3 +79,10 @@ Recorded December 7, 2026, by the owner:
   - Signed out, every address answers 401.
 - Not checked at Slice OS: saving a page, by hand or through a tool (nothing has been written there yet, and a page cannot be deleted, only archived); history, locking and archiving; two people saving the same page; the rules with a second member; Copy link inside Slice OS's frame; a phone.
 - The connection used to publish is kept outside this repository. On the owner's Mac mini, `~/.config/slice-wiki/connection-claude.json` is a link to the connection already saved for Overlap's publisher, on the owner's word that the existing access be used, so there is one pass in one place.
+- **December 7, 2026: version 2, the workspace and the graph, was published as a preview** from commit `f4ed573` on `main` (pull requests 3 and 4). Not live, not shared. Slice OS accepted 29 files, the server code and all eleven tools.
+- Checked at Slice OS as the owner, still without writing a page:
+  - The `folder` column was added to the existing pages table. The very first load in Slice OS's frame showed "This app's server code failed" on `/api/home`; after a reload every request answered 200. That was two first requests adding the column at once, fixed afterwards in `ready()` and not yet republished.
+  - Inside Slice OS the workspace fills the frame with no bar of its own; at <https://wiki.sliceos.app> it has the slim top strip.
+  - `/api/home`, `/api/index`, `/api/branches/mine` and `/api/search` answered in 86 to 184 ms, timed from the browser.
+  - ⌘O opens the page switcher at the app's own address, ⌘G opens the graph, and ⌘P opens the command list inside Slice OS's frame. The keys were sent by the browser tool, which may not match Chrome's own handling of ⌘P and ⌘O when a person presses them.
+- Not checked at Slice OS for version 2: saving a page, history, two members, a phone, and the graph with real pages (there are none yet).
